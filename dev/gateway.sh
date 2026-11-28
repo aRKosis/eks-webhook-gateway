@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and deploy the gateway and the GWLB stand-in:
-#   ingress  the gateway, pinned to one EC2 worker, GENEVE on hostPort 6081
+#   ingress  the gateway, on one EC2 worker's host network
 #   egress   plays the GWLB on the control-plane node's host network
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
@@ -27,11 +27,12 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: ingress, namespace: $GATEWAY_NS}
 spec:
-  strategy: {type: Recreate} # two copies can't share the hostPort
+  strategy: {type: Recreate} # two copies can't share UDP 6081 on the host
   selector: {matchLabels: {app: ingress}}
   template:
     metadata: {labels: {app: ingress}, annotations: {ewg.dev/image-id: "$image_id"}}
     spec:
+      hostNetwork: true # pod IP = node IP, which is what a TargetGroupBinding registers
       nodeSelector: {ewg.dev/gateway: "true"}
       containers:
         - name: gateway
@@ -40,8 +41,8 @@ spec:
           env: [{name: EWG_POD_CIDRS, value: "$POD_CIDR"}]
           securityContext: {privileged: true}
           ports:
-            - {containerPort: 6081, hostPort: 6081, protocol: UDP, name: geneve}
-            - {containerPort: 6081, hostPort: 6081, protocol: TCP, name: health}
+            - {containerPort: 6081, protocol: UDP, name: geneve}
+            - {containerPort: 6081, protocol: TCP, name: health}
           readinessProbe: {tcpSocket: {port: health}}
 ---
 apiVersion: apps/v1

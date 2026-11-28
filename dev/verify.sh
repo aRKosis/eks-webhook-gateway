@@ -73,9 +73,11 @@ if [[ "$EXPECT_PODNET" == unreachable ]]; then
 else
   check "control plane has a route to the pod CIDR" eval '! no_route'
   webhook_checks podnet
-  gateway_ip=$(kc -n "$GATEWAY_NS" get pod -l app=ingress -o jsonpath='{.items[*].status.podIP}')
-  check "podnet webhook was called by the ingress pod ($gateway_ip)" \
-    expect "reached from $gateway_ip\$" "$(probe podnet)"
+  # On the host network the gateway masquerades to its node's Cilium address.
+  node=$(kc -n "$GATEWAY_NS" get pod -l app=ingress -o jsonpath='{.items[0].spec.nodeName}')
+  nat_ip=$(kc get ciliumnode "$node" -o jsonpath='{.spec.addresses[?(@.type=="CiliumInternalIP")].ip}')
+  check "podnet webhook was called through the gateway on $node ($nat_ip)" \
+    expect "reached from $nat_ip\$" "$(probe podnet)"
 fi
 
 if kc get ns cert-manager >/dev/null 2>&1; then

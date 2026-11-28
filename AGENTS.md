@@ -47,7 +47,9 @@ Write the failing test first, then the code.
 ## Things that are easy to get wrong
 
 - The gateway must start without any admission webhook, since it is what makes them reachable.
-  It can't depend on the AWS Load Balancer Controller, cert-manager or similar.
+- The gateway never calls AWS. A user-made `TargetGroupBinding` registers it
+  ([docs/targetgroupbinding.md](docs/targetgroupbinding.md)), which is why it runs on the host
+  network. Its rules share the node with Cilium: keep them in our own table and mark bit.
 - gwlbtun can repeat a CREATE hook after a restart, so setup and teardown must be safe to rerun.
 - GWLB always sends GENEVE to UDP 6081. Cilium must use VXLAN or the two collide.
 - gwlbtun runs hooks through `/bin/sh`, so the image needs a shell.

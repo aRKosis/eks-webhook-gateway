@@ -14,7 +14,7 @@ EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook chang
 
 1. A route in the VPC sends the pod CIDR to a **Gateway Load Balancer endpoint**.
 2. The GWLB forwards GENEVE-encapsulated packets (UDP 6081) to a **gateway pod** registered as a
-   target by its node IP (the pod uses a hostPort).
+   target by its node IP (the pod runs on the host network).
 3. Inside the gateway pod, [gwlbtun](https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler)
    decapsulates the packets onto `gwi-*` TUN devices. `eks-webhook-gateway` (Go) masquerades them into
    the Cilium overlay, and uses policy routing to send replies back out `gwo-*` to the GWLB.
@@ -26,10 +26,9 @@ Full packet walk: [docs/architecture.md](docs/architecture.md).
 | Original (blog) | Here |
 |---|---|
 | bash `tunnel-helper.sh` + `iptables`/`ip` | Go `hook` command using netlink + nftables |
-| `aws-cli` init container, register only | register, deregister on shutdown, clean up stale targets |
+| `aws-cli` init container, register only | a [`TargetGroupBinding`](docs/targetgroupbinding.md) keeps the target group in step |
 | `privileged: true` | `NET_ADMIN` only |
 | hand-built image | reproducible multi-stage image, gwlbtun pinned by tag and commit |
-| — | optional AWS Load Balancer Controller `TargetGroupBinding` mode |
 
 ## Layout
 
@@ -39,10 +38,9 @@ internal/config/           environment -> validated Config
 internal/hookargs/         gwlbtun hook arguments
 internal/dataplane/        NAT and return routing
 internal/ingress/          runs gwlbtun
-internal/targets/          GWLB target registration (interface only)
 test/webhook/              admission webhook used by the dev cluster
 dev/                       local EKS-like cluster
-docs/                      architecture and roadmap
+docs/                      architecture, roadmap, TargetGroupBinding guide
 ```
 
 ## Development

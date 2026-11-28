@@ -10,32 +10,38 @@ Steps are in order. Each one ends with a check anyone can run.
 - **Dataplane.** The `hook` command programs NAT and return routing for a tunnel and removes it
   again, tested in a throwaway network namespace. `ingress` runs gwlbtun with that hook.
 - **Fake GWLB.** The `egress` command plays the Gateway Load Balancer in the dev cluster.
-  `make dev-verify` passes with the pod-network webhook reachable, and the webhook reports the
-  gateway pod's IP as the caller.
+  `make dev-verify` passes with the pod-network webhook reachable through the gateway.
+- **Host network.** The gateway runs on its node's network, so a `TargetGroupBinding` can
+  register it. The gateway no longer plans to manage target groups itself.
 
 ## Next
 
-### 1. Target registration
+### 1. Several load balancer endpoints
 
-Add a `run` command that starts gwlbtun, registers the node's IP with the target group once
-gwlbtun is healthy, and deregisters before shutting down.
+A real deployment has one GWLB endpoint per zone, and the gateway serves only one today.
+Give each tunnel its own mark and routing table.
 
-- Done when the dev cluster's fake GWLB finds its targets through a local stand-in for the
-  AWS API, and a deleted gateway pod stops receiving traffic.
+- Done when the datapath test passes with two tunnels at once.
 
-### 2. Stale target cleanup
+### 2. First run on AWS
 
-Remove targets whose node no longer runs a gateway, for example after node replacement.
+EKS with Cilium, a Gateway Load Balancer, and a `TargetGroupBinding` made by following
+[targetgroupbinding.md](targetgroupbinding.md).
 
-- Done when killing a node in the dev cluster leaves no dead target behind.
+- Done when the control plane reaches a webhook on the pod network, and the guide is
+  corrected for whatever the run turns up.
 
 ### 3. Deployment
 
-Kubernetes manifests for the gateway and example Terraform for the AWS side.
+Kubernetes manifests for the gateway and its Service, and example Terraform for the AWS side.
 
-- Done when a fresh EKS cluster with Cilium passes the same webhook checks as the dev cluster.
+- Done when a fresh EKS cluster passes the same webhook checks as the dev cluster.
 
-### 4. Hardening
+### 4. Two gateways
+
+- Done when the dev cluster runs two gateways and webhook calls survive losing one.
+
+### 5. Hardening
 
 - Run without `privileged`.
 - Metrics.
@@ -43,6 +49,5 @@ Kubernetes manifests for the gateway and example Terraform for the AWS side.
 
 ## Later, maybe
 
-- `TargetGroupBinding` mode with the AWS Load Balancer Controller.
 - An eBPF dataplane.
 - A hybrid node on its own routed network in the dev cluster.

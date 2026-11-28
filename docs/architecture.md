@@ -25,8 +25,8 @@ flowchart LR
 1. A VPC route sends the pod CIDR to a GWLB endpoint.
 2. The GWLB wraps each packet in GENEVE and sends it to a gateway pod, addressed by its node's IP.
 3. In the gateway pod, gwlbtun unwraps the packet onto a `gwi-*` interface.
-4. The gateway NATs the packet to its own pod IP and forwards it into the overlay.
-5. The webhook replies to the gateway pod. The gateway undoes the NAT and routes the reply out
+4. The gateway NATs the packet to its node's overlay address and forwards it into the overlay.
+5. The webhook replies to the gateway's node. The gateway undoes the NAT and routes the reply out
    the matching `gwo-*` interface, where gwlbtun wraps it and returns it to the GWLB.
 
 ## Inside the gateway pod
@@ -36,23 +36,25 @@ Two programs share one container:
 - **gwlbtun** (AWS, unmodified) speaks GENEVE with the GWLB. It creates a `gwi-*`/`gwo-*`
   interface pair per GWLB endpoint and calls a hook when a pair appears or goes away.
 - **eks-webhook-gateway** (this repo) starts gwlbtun (`ingress`) and is that hook (`hook`).
-  The pod has its own network namespace. For a pair the hook sets up:
+  The pod runs on the node's network (`hostNetwork`), so its IP is the node's and a
+  `TargetGroupBinding` can register it. For a pair the hook sets up, on the node:
 
 | Setting | Why |
 |---|---|
-| `ip_forward=1` | the pod routes between the tunnel and the overlay |
+| `ip_forward=1` | the node routes between the tunnel and the overlay |
 | `rp_filter=0` on both interfaces and on `all` | packets arrive with VPC source addresses; the higher of `all` and the interface applies, and an interface with no address fails even the loose check |
 | nftables: connections from `gwi-*` get a connection mark | identifies their replies |
 | nftables: replies of marked connections get the packet mark | so they can be routed |
 | nftables: drop packets from `gwi-*` not bound for the pod CIDRs | the gateway is not an open router |
-| nftables: masquerade packets from `gwi-*` | so replies come back to this pod |
+| nftables: masquerade packets from `gwi-*` | so replies come back to this node |
 | rule: marked packets use a separate table | catches webhook replies |
 | route in that table: default via `gwo-*` | sends replies back to the GWLB |
 
 The nftables rules live in one table, `eks_webhook_gateway`, replaced whole on each setup.
 Only one GWLB endpoint per gateway is supported; the hook refuses a second.
 
-It will also register the node's IP in the GWLB target group and remove it on shutdown.
+The gateway does not manage the GWLB target group. A `TargetGroupBinding` does; see
+[targetgroupbinding.md](targetgroupbinding.md).
 
 ## Configuration
 
@@ -80,7 +82,7 @@ into a TUN device and exchanges GENEVE with the gateways on UDP 6081. It reads:
 - A GWLB endpoint per zone, and a route for the pod CIDR to it from the control plane's subnets.
 - Security groups that allow UDP and TCP 6081 from the GWLB to the nodes.
 - Cilium with `routingMode=tunnel` and `tunnelProtocol=vxlan`. GENEVE would clash on port 6081.
-- An IAM role that lets the gateway register and deregister targets.
+- The AWS Load Balancer Controller and a `TargetGroupBinding` to register the gateways.
 - Gateway pods on EC2 nodes only, at least two, on different nodes.
 
 ## Decisions so far
@@ -89,9 +91,11 @@ into a TUN device and exchanges GENEVE with the gateways on UDP 6081. It reads:
   needs no extra tools. eBPF can come later behind the same `Dataplane` interface.
 - **Replies are routed by connection mark,** not by source address. It is exact and does not
   depend on addresses.
-- **The gateway registers itself with the GWLB.** A `TargetGroupBinding` from the AWS Load
-  Balancer Controller would likely need that controller's own webhook, which is exactly what
-  doesn't work until the gateway is up. It stays an optional mode to investigate.
+- **A `TargetGroupBinding` owns target group membership,** not the gateway. The controller
+  registers pod IPs, so the gateway runs on the host network, and the controller must too, or
+  its own webhook is unreachable before the first gateway is registered.
+- **The gateway shares the node's network with Cilium.** Its rules sit in their own nftables
+  table and use one mark bit. Rules left by a crash are replaced on the next start.
 - **gwlbtun is built from a pinned commit** into a Debian-slim image. It needs `/bin/sh` to run
   hooks, which rules out shell-less base images.
 
@@ -99,6 +103,6 @@ into a TUN device and exchanges GENEVE with the gateways on UDP 6081. It reads:
 
 - How to serve several GWLB endpoints from one gateway.
 - Can `rp_filter` be set with only `NET_ADMIN`? If so, the pod doesn't need to be privileged.
-- The blog's manifest exposes hostPort 6081 without a protocol, which means TCP. GENEVE is UDP.
-  Check how it reached the pod; we plan to declare both.
-- Does a pod on EKS with Cilium already have IP forwarding on?
+- Does it work when Cilium uses eBPF host routing, which can bypass nftables? The dev cluster
+  uses legacy host routing.
+- `rp_filter=0` on `all` now applies to the whole node. Is that acceptable everywhere?

@@ -35,15 +35,15 @@ The cluster is `ewg` (context `kind-ewg`) on its own docker network, `ewg-vpc`.
 | Hybrid node | one worker labelled `eks.amazonaws.com/compute-type=hybrid` |
 | Cilium overlay | Cilium with VXLAN and kube-proxy replacement, pods in `10.35.0.0/16` |
 | Gateway Load Balancer | the `egress` pod on the control-plane node's host network |
-| GWLB target | the `ingress` pod's node, the first EC2 worker, labelled `ewg.dev/gateway=true` |
-| ELB API | not yet; see the [roadmap](../docs/roadmap.md) |
+| GWLB target | the `ingress` pod, on the host network of the first EC2 worker, labelled `ewg.dev/gateway=true` |
+| `TargetGroupBinding` | not exercised; `egress` is given the gateway node's IP directly |
 
 ## Packet path
 
 1. The API server's packet to a pod IP follows the route into `ewg-gwlb0`.
 2. `egress` wraps it in GENEVE and sends it to the gateway node on UDP 6081.
-3. hostPort 6081 delivers it to the `ingress` pod, which masquerades it into the overlay.
-4. The reply returns to the `ingress` pod, then in GENEVE to `egress`, which writes it to `ewg-gwlb0`.
+3. The `ingress` pod, on that node's host network, masquerades it into the overlay.
+4. The reply returns to the gateway node, then in GENEVE to `egress`, which writes it to `ewg-gwlb0`.
 
 Both pods run in namespace `ewg-gateway`. `curl http://<gateway node IP>:6081/` shows gwlbtun's
 packet counters.
@@ -78,5 +78,3 @@ EOF
   `blackhole` on the control-plane node to see timeouts.
 - Cilium in kind shares the host kernel, so run one such cluster per host.
 - The GWLB target is fixed when `dev/gateway.sh` runs. There is one gateway and no health checking.
-- Replacing the `ingress` pod loses its NAT state. Connections the API server holds open are
-  reset on next use, so a webhook call can fail once in the half minute after.
