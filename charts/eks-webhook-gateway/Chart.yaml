@@ -1,0 +1,18 @@
+apiVersion: v2
+name: eks-webhook-gateway
+description: Lets the EKS control plane reach admission webhooks on a Cilium overlay, through an AWS Gateway Load Balancer.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/aRKosis/eks-webhook-gateway
+sources:
+  - https://github.com/aRKosis/eks-webhook-gateway
+  - https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler
+maintainers:
+  - name: aRKosis
+    url: https://github.com/aRKosis
+keywords:
+  - eks
+  - cilium
+  - gateway-load-balancer
+  - admission-webhook

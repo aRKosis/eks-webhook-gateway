@@ -23,21 +23,14 @@ keeps the Gateway Load Balancer's target group in step with the gateway pods, th
 
 ## The Service
 
-The binding finds the gateway pods through a Service.
+The binding finds the gateway pods through a Service. The [Helm chart](../charts/eks-webhook-gateway)
+creates one named after the release, with port 6081/UDP. Installed as below, it is
+`eks-webhook-gateway` in namespace `eks-webhook-gateway`:
 
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: eks-webhook-gateway
-  namespace: eks-webhook-gateway
-spec:
-  selector:
-    app: eks-webhook-gateway
-  ports:
-    - name: geneve
-      protocol: UDP
-      port: 6081
+```sh
+helm install eks-webhook-gateway charts/eks-webhook-gateway \
+  --namespace eks-webhook-gateway --create-namespace \
+  --set 'podCIDRs={10.35.0.0/16}'
 ```
 
 ## The binding

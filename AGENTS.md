@@ -30,6 +30,8 @@ Write the failing test first, then the code.
   network or AWS. Put side effects behind a small interface and fake it by hand in the test.
 - Code that touches the kernel is tested in a network namespace the test creates and throws
   away, never the host's.
+- `make chart-test` lints and tests the Helm chart. After changing `values.yaml`, run
+  `make chart-docs` to regenerate the chart's README, and keep `values.schema.json` in step.
 - `make dev-up && make dev-verify` checks the whole system on a local cluster
   ([dev/README.md](dev/README.md)). It deploys the gateway, and the pod-network webhook must
   be reachable through it: that is the acceptance test. Don't change what it expects in order
@@ -39,6 +41,9 @@ Write the failing test first, then the code.
 
 - Standard library first. A new dependency needs a reason in the commit message.
 - Program the kernel through netlink and nftables libraries, not by running `ip` or `iptables`.
+- The binary never adds routes that steer traffic to the gateway. On AWS that is a VPC route; in
+  the dev cluster it is `dev/route.sh`. The gateway's only routing is a private table for its
+  own marked replies.
 - Configuration comes from `EWG_*` environment variables in `internal/config`.
 - Log with `log/slog` to stderr. gwlbtun hides hook output unless the hook fails, so the hook
   must report its own errors clearly.

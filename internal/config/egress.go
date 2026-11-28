@@ -13,7 +13,7 @@ import (
 const (
 	EnvGWLBTargets    = "EWG_GWLB_TARGETS"     // required: gateway IPs, comma-separated
 	EnvGWLBEndpointID = "EWG_GWLB_ENDPOINT_ID" // endpoint ID the gateways see
-	EnvTunName        = "EWG_TUN_NAME"         // TUN device that takes the pod CIDRs
+	EnvTunName        = "EWG_TUN_NAME"         // TUN device; the dev scripts route the pod CIDRs into it
 	EnvTunMTU         = "EWG_TUN_MTU"          // leaves room for GENEVE on a 1500-byte network
 )
 
@@ -24,7 +24,6 @@ const (
 )
 
 type Egress struct {
-	PodCIDRs   []netip.Prefix
 	Targets    []netip.Addr
 	EndpointID uint64 // gwlbtun prints it as %017x
 	TunName    string
@@ -40,9 +39,6 @@ func LoadEgress(getenv func(string) string) (Egress, error) {
 	fail := func(name string, err error) { errs = append(errs, fmt.Errorf("%s: %w", name, err)) }
 
 	var err error
-	if c.PodCIDRs, err = parsePrefixes(getenv(EnvPodCIDRs)); err != nil {
-		fail(EnvPodCIDRs, err)
-	}
 	targets := strings.TrimSpace(getenv(EnvGWLBTargets))
 	if targets == "" {
 		fail(EnvGWLBTargets, errors.New("must not be empty"))

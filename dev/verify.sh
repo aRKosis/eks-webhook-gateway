@@ -74,7 +74,7 @@ else
   check "control plane has a route to the pod CIDR" eval '! no_route'
   webhook_checks podnet
   # On the host network the gateway masquerades to its node's Cilium address.
-  node=$(kc -n "$GATEWAY_NS" get pod -l app=ingress -o jsonpath='{.items[0].spec.nodeName}')
+  node=$(kc -n "$GATEWAY_NS" get pod -l app.kubernetes.io/name=eks-webhook-gateway -o jsonpath='{.items[0].spec.nodeName}')
   nat_ip=$(kc get ciliumnode "$node" -o jsonpath='{.spec.addresses[?(@.type=="CiliumInternalIP")].ip}')
   check "podnet webhook was called through the gateway on $node ($nat_ip)" \
     expect "reached from $nat_ip\$" "$(probe podnet)"

@@ -11,6 +11,8 @@ Steps are in order. Each one ends with a check anyone can run.
   again, tested in a throwaway network namespace. `ingress` runs gwlbtun with that hook.
 - **Fake GWLB.** The `egress` command plays the Gateway Load Balancer in the dev cluster.
   `make dev-verify` passes with the pod-network webhook reachable through the gateway.
+- **Helm chart.** `charts/eks-webhook-gateway` deploys the gateway as a Deployment or
+  DaemonSet. The dev cluster installs it, and `make chart-test` checks it.
 - **Host network.** The gateway runs on its node's network, so a `TargetGroupBinding` can
   register it. The gateway no longer plans to manage target groups itself.
 
@@ -33,7 +35,8 @@ EKS with Cilium, a Gateway Load Balancer, and a `TargetGroupBinding` made by fol
 
 ### 3. Deployment
 
-Kubernetes manifests for the gateway and its Service, and example Terraform for the AWS side.
+The Helm chart exists (`charts/eks-webhook-gateway`). Still to come: example Terraform for the
+AWS side.
 
 - Done when a fresh EKS cluster passes the same webhook checks as the dev cluster.
 

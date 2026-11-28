@@ -38,6 +38,7 @@ internal/config/           environment -> validated Config
 internal/hookargs/         gwlbtun hook arguments
 internal/dataplane/        NAT and return routing
 internal/ingress/          runs gwlbtun
+charts/eks-webhook-gateway Helm chart
 test/webhook/              admission webhook used by the dev cluster
 dev/                       local EKS-like cluster
 docs/                      architecture, roadmap, TargetGroupBinding guide
@@ -50,6 +51,7 @@ make all          # format check, vet, unit tests, build
 make image        # gwlbtun + this binary in one image
 make dev-up       # local EKS-like cluster (dev/README.md)
 make dev-verify
+make chart-test   # lint and test the Helm chart
 ```
 
 Contributors and coding agents: read [CLAUDE.md](CLAUDE.md) first.

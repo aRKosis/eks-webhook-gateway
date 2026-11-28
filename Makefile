@@ -1,7 +1,8 @@
 IMAGE   ?= eks-webhook-gateway
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+HELM_DOCS = go run github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
 
-.PHONY: all fmt vet test test-integration build image image-debug clean dev-up dev-down dev-verify dev-webhooks dev-gateway
+.PHONY: all fmt vet test test-integration build image image-debug clean chart-docs chart-test dev-up dev-down dev-verify dev-webhooks dev-gateway dev-route
 
 all: fmt vet test build
 
@@ -32,6 +33,16 @@ image-debug:
 clean:
 	rm -rf bin/
 
+# Regenerate charts/*/README.md from values.yaml comments.
+chart-docs:
+	$(HELM_DOCS) --chart-search-root charts
+
+# Lint and test the chart, and fail if its README needed regenerating.
+chart-test:
+	charts/test.sh
+	@before=$$(sha256sum charts/*/README.md); $(HELM_DOCS) --chart-search-root charts 2>/dev/null; \
+	test "$$before" = "$$(sha256sum charts/*/README.md)" || { echo "chart README was stale and has been regenerated; commit it"; exit 1; }
+
 # Local EKS-like cluster; see dev/README.md.
 dev-up:
 	dev/up.sh
@@ -47,3 +58,6 @@ dev-webhooks:
 
 dev-gateway:
 	dev/gateway.sh
+
+dev-route:
+	dev/route.sh

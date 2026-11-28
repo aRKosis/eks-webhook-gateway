@@ -7,6 +7,7 @@ and fixes it with the gateway.
 make dev-up       # 3-5 minutes the first time
 make dev-verify   # the pod-network webhook must work
 make dev-gateway  # rebuild and redeploy the gateway after a code change
+make dev-route    # redo the control-plane node's route, e.g. after the egress pod restarts
 make dev-down
 ```
 
@@ -29,20 +30,21 @@ The cluster is `ewg` (context `kind-ewg`) on its own docker network, `ewg-vpc`.
 | VPC | docker network `ewg-vpc`, `10.251.0.0/16` |
 | EKS control plane | kind control-plane node with no Cilium, so no path into the overlay |
 | Control plane calls webhooks at pod IPs | `kube-apiserver --enable-aggregator-routing` |
-| VPC route table has no route to pods | `unreachable 10.35.0.0/16 metric 1000` on the control-plane node, the fallback when `egress` is not running |
-| VPC route for the pod CIDR to the GWLB endpoint | `10.35.0.0/16 dev ewg-gwlb0`, added by `egress` |
+| VPC route table has no route to pods | `unreachable 10.35.0.0/16 metric 1000` on the control-plane node, set by `dev/route.sh` |
+| VPC route for the pod CIDR to the GWLB endpoint | `10.35.0.0/16 dev ewg-gwlb0`, set by `dev/route.sh` |
+| VPC drops packets from addresses it doesn't know | strict reverse-path filtering on the control-plane node, so replies must return through the tunnel |
 | EC2 nodes | two workers labelled `eks.amazonaws.com/compute-type=ec2` |
 | Hybrid node | one worker labelled `eks.amazonaws.com/compute-type=hybrid` |
 | Cilium overlay | Cilium with VXLAN and kube-proxy replacement, pods in `10.35.0.0/16` |
 | Gateway Load Balancer | the `egress` pod on the control-plane node's host network |
-| GWLB target | the `ingress` pod, on the host network of the first EC2 worker, labelled `ewg.dev/gateway=true` |
+| GWLB target | the gateway, installed with the Helm chart on the first EC2 worker, labelled `ewg.dev/gateway=true` |
 | `TargetGroupBinding` | not exercised; `egress` is given the gateway node's IP directly |
 
 ## Packet path
 
 1. The API server's packet to a pod IP follows the route into `ewg-gwlb0`.
 2. `egress` wraps it in GENEVE and sends it to the gateway node on UDP 6081.
-3. The `ingress` pod, on that node's host network, masquerades it into the overlay.
+3. The gateway pod, on that node's host network, masquerades it into the overlay.
 4. The reply returns to the gateway node, then in GENEVE to `egress`, which writes it to `ewg-gwlb0`.
 
 Both pods run in namespace `ewg-gateway`. `curl http://<gateway node IP>:6081/` shows gwlbtun's

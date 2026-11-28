@@ -1,0 +1,18 @@
+{{- if .Values.service.enabled }}
+# For a TargetGroupBinding's serviceRef; nothing calls this Service directly.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ewg.fullname" . }}
+  labels:
+    {{- include "ewg.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  selector:
+    {{- include "ewg.selectorLabels" . | nindent 4 }}
+  ports:
+    - {name: geneve, port: 6081, targetPort: geneve, protocol: UDP}
+{{- end }}

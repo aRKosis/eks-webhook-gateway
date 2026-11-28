@@ -1,0 +1,31 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.versionBadge" . }}{{ template "chart.typeBadge" . }}{{ template "chart.appVersionBadge" . }}
+
+{{ template "chart.description" . }}
+
+Based on the design by Jean-Francois Nadeau; see the project's [CREDITS.md](../../CREDITS.md).
+
+## Install
+
+```sh
+helm install eks-webhook-gateway charts/eks-webhook-gateway \
+  --namespace eks-webhook-gateway --create-namespace \
+  --set 'podCIDRs={10.35.0.0/16}'
+```
+
+Then register the gateways with your Gateway Load Balancer through a `TargetGroupBinding`:
+[docs/targetgroupbinding.md](../../docs/targetgroupbinding.md).
+
+## Choosing `kind`
+
+- `Deployment` runs `replicas` gateways, one per node while `defaultAffinities` is on.
+- `DaemonSet` runs one gateway on every node that `nodeSelector` and `affinity` allow.
+
+Gateways use the host network, so at most one fits on a node either way.
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}
+
+{{ template "helm-docs.versionFooter" . }}

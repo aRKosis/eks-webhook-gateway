@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"net/netip"
 	"os"
 
 	"github.com/vishvananda/netlink"
@@ -15,10 +14,10 @@ import (
 	"github.com/aRKosis/eks-webhook-gateway/internal/geneve"
 )
 
-// Run routes the pod CIDRs into a new TUN device and forwards until ctx is done.
-// The device and its routes go away with the process.
+// Run creates a TUN device and forwards until ctx is done. It adds no routes:
+// whoever runs it routes traffic into the device, which goes away with the process.
 func Run(ctx context.Context, cfg config.Egress, log *slog.Logger) error {
-	tun, err := openTUN(cfg.TunName, cfg.TunMTU, cfg.PodCIDRs)
+	tun, err := openTUN(cfg.TunName, cfg.TunMTU)
 	if err != nil {
 		return err
 	}
@@ -27,12 +26,12 @@ func Run(ctx context.Context, cfg config.Egress, log *slog.Logger) error {
 		tun.Close()
 		return err
 	}
-	log.Info("egress started", "tun", cfg.TunName, "mtu", cfg.TunMTU, "pod_cidrs", cfg.PodCIDRs,
+	log.Info("egress started", "tun", cfg.TunName, "mtu", cfg.TunMTU,
 		"targets", cfg.Targets, "endpoint_id", fmt.Sprintf("%017x", cfg.EndpointID))
 	return New(tun, conn, cfg.Targets, cfg.EndpointID, log).Run(ctx)
 }
 
-func openTUN(name string, mtu int, cidrs []netip.Prefix) (*os.File, error) {
+func openTUN(name string, mtu int) (*os.File, error) {
 	ifr, err := unix.NewIfreq(name)
 	if err != nil {
 		return nil, fmt.Errorf("TUN name %q: %w", name, err)
@@ -48,14 +47,14 @@ func openTUN(name string, mtu int, cidrs []netip.Prefix) (*os.File, error) {
 		return nil, fmt.Errorf("create TUN %s: %w", name, err)
 	}
 	tun := os.NewFile(uintptr(fd), "/dev/net/tun") // after TUNSETIFF, or the fd can't be polled
-	if err := routeInto(name, mtu, cidrs); err != nil {
+	if err := bringUp(name, mtu); err != nil {
 		tun.Close()
 		return nil, err
 	}
 	return tun, nil
 }
 
-func routeInto(name string, mtu int, cidrs []netip.Prefix) error {
+func bringUp(name string, mtu int) error {
 	link, err := netlink.LinkByName(name)
 	if err != nil {
 		return fmt.Errorf("find TUN %s: %w", name, err)
@@ -65,13 +64,6 @@ func routeInto(name string, mtu int, cidrs []netip.Prefix) error {
 	}
 	if err := netlink.LinkSetUp(link); err != nil {
 		return fmt.Errorf("bring up %s: %w", name, err)
-	}
-	for _, c := range cidrs {
-		dst := &net.IPNet{IP: c.Addr().AsSlice(), Mask: net.CIDRMask(c.Bits(), 32)}
-		route := &netlink.Route{LinkIndex: link.Attrs().Index, Dst: dst, Scope: netlink.SCOPE_LINK}
-		if err := netlink.RouteAdd(route); err != nil {
-			return fmt.Errorf("route %s via %s: %w", c, name, err)
-		}
 	}
 	return nil
 }

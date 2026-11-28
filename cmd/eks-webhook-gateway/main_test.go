@@ -31,10 +31,7 @@ func (f *fakeDataplane) Teardown(_ context.Context, _ config.Config, tun hookarg
 
 func TestRun(t *testing.T) {
 	validEnv := map[string]string{"EWG_POD_CIDRS": "10.35.0.0/16"}
-	egressEnv := map[string]string{
-		"EWG_POD_CIDRS":    "10.35.0.0/16",
-		"EWG_GWLB_TARGETS": "10.251.0.3",
-	}
+	egressEnv := map[string]string{"EWG_GWLB_TARGETS": "10.251.0.3"}
 	hookArgs := func(mode string) []string {
 		return []string{"hook", mode, "gwi-a", "gwo-a", "0123456789abcdef0"}
 	}

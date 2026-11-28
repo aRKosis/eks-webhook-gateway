@@ -47,7 +47,7 @@ Two programs share one container:
 | nftables: replies of marked connections get the packet mark | so they can be routed |
 | nftables: drop packets from `gwi-*` not bound for the pod CIDRs | the gateway is not an open router |
 | nftables: masquerade packets from `gwi-*` | so replies come back to this node |
-| rule: marked packets use a separate table | catches webhook replies |
+| rule: marked packets use a private routing table | catches webhook replies; the node's main table is never touched |
 | route in that table: default via `gwo-*` | sends replies back to the GWLB |
 
 The nftables rules live in one table, `eks_webhook_gateway`, replaced whole on each setup.
@@ -64,12 +64,12 @@ The gateway does not manage the GWLB target group. A `TargetGroupBinding` does; 
 | `EWG_ROUTE_TABLE` | no | routing table for replies (default `100`) |
 | `EWG_FWMARK` | no | mark on tunnel connections and their replies, decimal or hex (default `0x40`) |
 
-The dev-only `egress` command stands in for the GWLB on a local cluster. It routes the pod CIDRs
-into a TUN device and exchanges GENEVE with the gateways on UDP 6081. It reads:
+The dev-only `egress` command stands in for the GWLB on a local cluster. It exchanges GENEVE
+with the gateways for whatever is routed into its TUN device. It adds no routes itself;
+`dev/route.sh` does that. It reads:
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `EWG_POD_CIDRS` | yes | CIDRs routed into the TUN device |
 | `EWG_GWLB_TARGETS` | yes | gateway IPv4 addresses, comma-separated |
 | `EWG_GWLB_ENDPOINT_ID` | no | endpoint ID the gateways see, 17 hex digits starting with 0 (default `0123456789abcdef0`) |
 | `EWG_TUN_NAME` | no | TUN device name (default `ewg-gwlb0`) |
@@ -96,6 +96,9 @@ into a TUN device and exchanges GENEVE with the gateways on UDP 6081. It reads:
   its own webhook is unreachable before the first gateway is registered.
 - **The gateway shares the node's network with Cilium.** Its rules sit in their own nftables
   table and use one mark bit. Rules left by a crash are replaced on the next start.
+- **The gateway never changes how the node or the VPC routes.** Its one rule and one route live
+  in a private table that only its own marked replies use. Routing traffic to the gateway is
+  the VPC's job on AWS and `dev/route.sh`'s in the dev cluster.
 - **gwlbtun is built from a pinned commit** into a Debian-slim image. It needs `/bin/sh` to run
   hooks, which rules out shell-less base images.
 

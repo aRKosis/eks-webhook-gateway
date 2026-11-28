@@ -1,0 +1,96 @@
+# -- Workload type: `Deployment` (a fixed number of gateways) or `DaemonSet` (one per matching node).
+kind: Deployment
+
+# -- Number of gateways. `Deployment` only.
+replicas: 2
+
+# -- Overlay pod CIDRs. Required: the only destinations tunnel traffic may reach.
+podCIDRs: []
+
+# -- Private routing table for the gateway's own replies to the load balancer. The node's main table is never touched.
+routeTable: 100
+
+# -- Mark on tunnel connections and their replies, decimal or hex. Must not collide with Cilium's marks (0xf00).
+fwmark: "0x40"
+
+image:
+  # -- Image repository. No image is published yet; build it with `make image`.
+  repository: eks-webhook-gateway
+  # -- Image tag.
+  # @default -- the chart's `appVersion`
+  tag: ""
+  # -- Image pull policy.
+  pullPolicy: IfNotPresent
+
+# -- Secrets for pulling the image.
+imagePullSecrets: []
+
+# -- Override the chart name.
+nameOverride: ""
+# -- Override the full resource name.
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Create a service account.
+  create: true
+  # -- Service account name.
+  # @default -- the full resource name if `create` is true, else `default`
+  name: ""
+  # -- Service account annotations, for example an IAM role.
+  annotations: {}
+  # -- Mount the service account token. The gateway doesn't use the Kubernetes API.
+  automount: false
+
+service:
+  # -- Create a Service for the gateway pods. A `TargetGroupBinding` needs one; see docs/targetgroupbinding.md.
+  enabled: true
+  # -- Service annotations.
+  annotations: {}
+
+defaultAffinities:
+  # -- Keep gateways off EKS Hybrid Nodes, which the load balancer can't reach, and one per node.
+  # Merged with `affinity`: the hybrid exclusion is added to each of your required node terms.
+  enabled: true
+
+# -- Pod affinity, merged with `defaultAffinities`.
+affinity: {}
+
+# -- Node selector, for example to pick the nodes a `DaemonSet` runs on.
+nodeSelector: {}
+
+# -- Tolerations.
+tolerations:
+  - operator: Exists
+    effect: NoSchedule
+
+# -- Priority class. Webhooks depend on the gateway, so consider `system-cluster-critical`.
+priorityClassName: "system-cluster-critical"
+
+# -- Update strategy.
+# @default -- `RollingUpdate` replacing one gateway at a time
+updateStrategy: {}
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget. `Deployment` only.
+  enabled: true
+  # -- Gateways that may be down at once.
+  maxUnavailable: 1
+
+# -- Container security context. The gateway sets sysctls and needs `privileged`.
+securityContext:
+  privileged: true
+
+# -- Pod security context.
+podSecurityContext: {}
+
+# -- Container resources.
+resources: {}
+
+# -- Time allowed to remove tunnel rules on shutdown.
+terminationGracePeriodSeconds: 30
+
+# -- Pod annotations.
+podAnnotations: {}
+
+# -- Extra pod labels.
+podLabels: {}

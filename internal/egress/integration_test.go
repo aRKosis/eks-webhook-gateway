@@ -118,7 +118,6 @@ func TestEgressThroughKernel(t *testing.T) {
 			return
 		}
 		done <- Run(ctx, config.Egress{
-			PodCIDRs:   []netip.Prefix{podCIDR},
 			Targets:    []netip.Addr{netip.MustParseAddr(addrB)},
 			EndpointID: testEndpointID,
 			TunName:    tunName,
@@ -134,7 +133,18 @@ func TestEgressThroughKernel(t *testing.T) {
 		link, err := hA.LinkByIndex(routes[0].LinkIndex)
 		return err == nil && link.Attrs().Name == tunName
 	}
-	waitFor(t, "the pod CIDR route", done, routed)
+	var tun netlink.Link
+	waitFor(t, "the TUN device", done, func() bool {
+		var err error
+		tun, err = hA.LinkByName(tunName)
+		return err == nil && tun.Attrs().Flags&net.FlagUp != 0
+	})
+	if routed() {
+		t.Fatal("egress added a route; routing is the dev scripts' job")
+	}
+	must(t, hA.RouteAdd(&netlink.Route{LinkIndex: tun.Attrs().Index, Scope: netlink.SCOPE_LINK, Dst: &net.IPNet{
+		IP: podCIDR.Addr().AsSlice(), Mask: net.CIDRMask(podCIDR.Bits(), 32),
+	}}))
 
 	in(t, nsA, func() {
 		var err error
@@ -183,9 +193,9 @@ func TestEgressThroughKernel(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Errorf("Run: %v", err)
 	}
-	waitFor(t, "the route and device to go", nil, func() bool {
+	waitFor(t, "the device to go", nil, func() bool {
 		_, err := hA.LinkByName(tunName)
-		return err != nil && !routed()
+		return err != nil
 	})
 	routes, err := hA.RouteListFiltered(netlink.FAMILY_V4, &netlink.Route{Dst: &net.IPNet{
 		IP: podCIDR.Addr().AsSlice(), Mask: net.CIDRMask(podCIDR.Bits(), 32),

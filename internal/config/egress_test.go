@@ -9,7 +9,6 @@ import (
 
 func validEgressEnv() map[string]string {
 	return map[string]string{
-		EnvPodCIDRs:    "10.35.0.0/16",
 		EnvGWLBTargets: "10.251.0.3",
 	}
 }
@@ -20,7 +19,6 @@ func TestLoadEgressDefaults(t *testing.T) {
 		t.Fatalf("LoadEgress: %v", err)
 	}
 	want := Egress{
-		PodCIDRs:   []netip.Prefix{netip.MustParsePrefix("10.35.0.0/16")},
 		Targets:    []netip.Addr{netip.MustParseAddr("10.251.0.3")},
 		EndpointID: 0x123456789abcdef0,
 		TunName:    "ewg-gwlb0",
@@ -52,7 +50,6 @@ func TestLoadEgressErrors(t *testing.T) {
 		mutate  func(map[string]string)
 		wantErr string
 	}{
-		{"missing pod cidrs", func(m map[string]string) { delete(m, EnvPodCIDRs) }, EnvPodCIDRs},
 		{"missing targets", func(m map[string]string) { delete(m, EnvGWLBTargets) }, EnvGWLBTargets},
 		{"bad target", func(m map[string]string) { m[EnvGWLBTargets] = "10.251.0.3,gateway" }, EnvGWLBTargets},
 		{"target with port", func(m map[string]string) { m[EnvGWLBTargets] = "10.251.0.3:6081" }, EnvGWLBTargets},
@@ -79,8 +76,8 @@ func TestLoadEgressErrors(t *testing.T) {
 }
 
 func TestLoadEgressReportsAllErrors(t *testing.T) {
-	_, err := LoadEgress(env(nil))
-	if err == nil || !strings.Contains(err.Error(), EnvPodCIDRs) || !strings.Contains(err.Error(), EnvGWLBTargets) {
-		t.Fatalf("LoadEgress() error = %v, want both missing variables", err)
+	_, err := LoadEgress(env(map[string]string{EnvTunMTU: "1"}))
+	if err == nil || !strings.Contains(err.Error(), EnvTunMTU) || !strings.Contains(err.Error(), EnvGWLBTargets) {
+		t.Fatalf("LoadEgress() error = %v, want both problems", err)
 	}
 }

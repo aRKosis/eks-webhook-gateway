@@ -1,0 +1,3 @@
+kind: DaemonSet
+podCIDRs: [10.35.0.0/16]
+nodeSelector: {ewg.dev/gateway: "true"}

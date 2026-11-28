@@ -49,12 +49,7 @@ nodes:
 EOF
 fi
 
-# Like the VPC route table, the control plane has no route to the pods.
-# The metric lets the egress route win while it exists.
-docker exec "$CP_NODE" ip route replace unreachable "$POD_CIDR" metric 1000
-if docker exec "$CP_NODE" ip route show type unreachable | grep "^unreachable $POD_CIDR" | grep -qv metric; then
-  docker exec "$CP_NODE" ip route del unreachable "$POD_CIDR" # from before the metric
-fi
+"$DEV_DIR/route.sh"
 
 log "installing Cilium $CILIUM_VERSION"
 helm repo add cilium https://helm.cilium.io >/dev/null 2>&1 || true
