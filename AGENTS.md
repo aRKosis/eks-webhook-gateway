@@ -31,9 +31,9 @@ Write the failing test first, then the code.
 - Code that touches the kernel is tested in a network namespace the test creates and throws
   away, never the host's.
 - `make dev-up && make dev-verify` checks the whole system on a local cluster
-  ([dev/README.md](dev/README.md)). Today the pod-network webhook is expected to fail. Once
-  the gateway works, `EXPECT_PODNET=reachable make dev-verify` is the acceptance test. Don't
-  change what it expects in order to pass it.
+  ([dev/README.md](dev/README.md)). It deploys the gateway, and the pod-network webhook must
+  be reachable through it: that is the acceptance test. Don't change what it expects in order
+  to pass it.
 
 ## Conventions
 

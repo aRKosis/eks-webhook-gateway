@@ -8,7 +8,7 @@ EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook chang
 > [*EKS: Cilium as the only CNI driver with simplified hybrid nodes and admission webhooks routing*](https://itnext.io/eks-cilium-as-the-only-cni-driver-with-simplified-hybrid-nodes-and-admission-webhooks-routing-1f351d11f9dd)
 > (ITNEXT, 2025). See [CREDITS.md](CREDITS.md).
 
-**Status: pre-alpha scaffolding.** Nothing here routes packets yet. See [docs/roadmap.md](docs/roadmap.md).
+**Status: pre-alpha.** Traffic flows end to end in the local dev cluster ([dev/README.md](dev/README.md)); nothing has run on AWS yet. See [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works (short version)
 
@@ -34,10 +34,11 @@ Full packet walk: [docs/architecture.md](docs/architecture.md).
 ## Layout
 
 ```
-cmd/eks-webhook-gateway/   CLI: hook | version
+cmd/eks-webhook-gateway/   CLI: ingress | hook | egress | version
 internal/config/           environment -> validated Config
 internal/hookargs/         gwlbtun hook arguments
-internal/dataplane/        NAT and return routing (interface only)
+internal/dataplane/        NAT and return routing
+internal/ingress/          runs gwlbtun
 internal/targets/          GWLB target registration (interface only)
 test/webhook/              admission webhook used by the dev cluster
 dev/                       local EKS-like cluster

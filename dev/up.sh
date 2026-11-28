@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Create the local EKS-like cluster. See dev/README.md.
 #   WITH_CERT_MANAGER=1 dev/up.sh   also installs cert-manager
+#   WITHOUT_GATEWAY=1 dev/up.sh     leaves the gateway out, so pod-network webhooks fail
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 require docker kind kubectl helm openssl jq
@@ -49,7 +50,11 @@ EOF
 fi
 
 # Like the VPC route table, the control plane has no route to the pods.
-docker exec "$CP_NODE" ip route replace unreachable "$POD_CIDR"
+# The metric lets the egress route win while it exists.
+docker exec "$CP_NODE" ip route replace unreachable "$POD_CIDR" metric 1000
+if docker exec "$CP_NODE" ip route show type unreachable | grep "^unreachable $POD_CIDR" | grep -qv metric; then
+  docker exec "$CP_NODE" ip route del unreachable "$POD_CIDR" # from before the metric
+fi
 
 log "installing Cilium $CILIUM_VERSION"
 helm repo add cilium https://helm.cilium.io >/dev/null 2>&1 || true
@@ -71,6 +76,7 @@ fi
 kc wait node -l '!node-role.kubernetes.io/control-plane' --for=condition=Ready --timeout=5m
 kc -n kube-system rollout status deploy/coredns --timeout=5m
 
+[[ "${WITHOUT_GATEWAY:-0}" == 1 ]] || "$DEV_DIR/gateway.sh"
 "$DEV_DIR/webhooks.sh"
 [[ "${WITH_CERT_MANAGER:-0}" != 1 ]] || "$DEV_DIR/addons/cert-manager.sh"
 

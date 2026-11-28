@@ -35,15 +35,22 @@ Two programs share one container:
 
 - **gwlbtun** (AWS, unmodified) speaks GENEVE with the GWLB. It creates a `gwi-*`/`gwo-*`
   interface pair per GWLB endpoint and calls a hook when a pair appears or goes away.
-- **eks-webhook-gateway** (this repo) is that hook. For each pair it sets up:
+- **eks-webhook-gateway** (this repo) starts gwlbtun (`ingress`) and is that hook (`hook`).
+  The pod has its own network namespace. For a pair the hook sets up:
 
 | Setting | Why |
 |---|---|
-| `rp_filter=0` on both interfaces | packets arrive with VPC source addresses |
-| masquerade from `gwi-*` to `eth0` | so replies come back to this pod |
-| rule: traffic from the pod's own IP uses the main table | keeps GENEVE and health checks working |
-| rule: traffic from the pod CIDR uses a separate table | catches webhook replies |
-| route in that table: return CIDRs via `gwo-*` | sends replies back to the GWLB |
+| `ip_forward=1` | the pod routes between the tunnel and the overlay |
+| `rp_filter=0` on both interfaces and on `all` | packets arrive with VPC source addresses; the higher of `all` and the interface applies, and an interface with no address fails even the loose check |
+| nftables: connections from `gwi-*` get a connection mark | identifies their replies |
+| nftables: replies of marked connections get the packet mark | so they can be routed |
+| nftables: drop packets from `gwi-*` not bound for the pod CIDRs | the gateway is not an open router |
+| nftables: masquerade packets from `gwi-*` | so replies come back to this pod |
+| rule: marked packets use a separate table | catches webhook replies |
+| route in that table: default via `gwo-*` | sends replies back to the GWLB |
+
+The nftables rules live in one table, `eks_webhook_gateway`, replaced whole on each setup.
+Only one GWLB endpoint per gateway is supported; the hook refuses a second.
 
 It will also register the node's IP in the GWLB target group and remove it on shutdown.
 
@@ -51,13 +58,20 @@ It will also register the node's IP in the GWLB target group and remove it on sh
 
 | Variable | Required | Meaning |
 |---|---|---|
-| `EWG_POD_CIDRS` | yes | overlay pod CIDRs |
-| `EWG_RETURN_CIDRS` | yes | CIDRs whose replies go back through the GWLB (the VPC) |
-| `EWG_POD_IP` | yes | the gateway pod's IP |
-| `EWG_NODE_IP` | with a target group | node IP to register |
-| `EWG_TARGET_GROUP_ARN` | no | GWLB target group; empty disables registration |
-| `EWG_UPLINK_INTERFACE` | no | interface toward the overlay (default `eth0`) |
+| `EWG_POD_CIDRS` | yes | overlay pod CIDRs, the only destinations tunnel traffic may reach |
 | `EWG_ROUTE_TABLE` | no | routing table for replies (default `100`) |
+| `EWG_FWMARK` | no | mark on tunnel connections and their replies, decimal or hex (default `0x40`) |
+
+The dev-only `egress` command stands in for the GWLB on a local cluster. It routes the pod CIDRs
+into a TUN device and exchanges GENEVE with the gateways on UDP 6081. It reads:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `EWG_POD_CIDRS` | yes | CIDRs routed into the TUN device |
+| `EWG_GWLB_TARGETS` | yes | gateway IPv4 addresses, comma-separated |
+| `EWG_GWLB_ENDPOINT_ID` | no | endpoint ID the gateways see, 17 hex digits starting with 0 (default `0123456789abcdef0`) |
+| `EWG_TUN_NAME` | no | TUN device name (default `ewg-gwlb0`) |
+| `EWG_TUN_MTU` | no | TUN MTU, low enough for GENEVE to fit in 1500 bytes (default `1300`) |
 
 ## What AWS needs
 
@@ -73,6 +87,8 @@ It will also register the node's IP in the GWLB target group and remove it on sh
 
 - **NAT with nftables and netlink, from Go.** No shelling out to `iptables` or `ip`, so the image
   needs no extra tools. eBPF can come later behind the same `Dataplane` interface.
+- **Replies are routed by connection mark,** not by source address. It is exact and does not
+  depend on addresses.
 - **The gateway registers itself with the GWLB.** A `TargetGroupBinding` from the AWS Load
   Balancer Controller would likely need that controller's own webhook, which is exactly what
   doesn't work until the gateway is up. It stays an optional mode to investigate.
@@ -81,8 +97,7 @@ It will also register the node's IP in the GWLB target group and remove it on sh
 
 ## Open questions
 
-- Route replies by source address (as the blog does) or by connection mark? Marks are more
-  precise and cope better with several GWLB endpoints.
+- How to serve several GWLB endpoints from one gateway.
 - Can `rp_filter` be set with only `NET_ADMIN`? If so, the pod doesn't need to be privileged.
 - The blog's manifest exposes hostPort 6081 without a protocol, which means TCP. GENEVE is UDP.
   Check how it reached the pod; we plan to declare both.

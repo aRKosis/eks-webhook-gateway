@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Check that the dev cluster behaves like EKS with a Cilium overlay.
-#   dev/verify.sh                           pod-network webhooks must fail (no gateway yet)
-#   EXPECT_PODNET=reachable dev/verify.sh   pod-network webhooks must work
+#   dev/verify.sh                             pod-network webhooks must work if the gateway is deployed, fail if not
+#   EXPECT_PODNET=unreachable dev/verify.sh   or =reachable, to say which
 set -uo pipefail
 source "$(dirname "$0")/env.sh"
 require docker kubectl
 
-EXPECT_PODNET="${EXPECT_PODNET:-unreachable}"
+if [[ -z "${EXPECT_PODNET:-}" ]]; then
+  EXPECT_PODNET=unreachable
+  ! kc get ns "$GATEWAY_NS" >/dev/null 2>&1 || EXPECT_PODNET=reachable
+fi
 [[ "$EXPECT_PODNET" =~ ^(un)?reachable$ ]] || die "EXPECT_PODNET must be 'unreachable' or 'reachable'"
 
 failures=0
@@ -70,6 +73,9 @@ if [[ "$EXPECT_PODNET" == unreachable ]]; then
 else
   check "control plane has a route to the pod CIDR" eval '! no_route'
   webhook_checks podnet
+  gateway_ip=$(kc -n "$GATEWAY_NS" get pod -l app=ingress -o jsonpath='{.items[*].status.podIP}')
+  check "podnet webhook was called by the ingress pod ($gateway_ip)" \
+    expect "reached from $gateway_ip\$" "$(probe podnet)"
 fi
 
 if kc get ns cert-manager >/dev/null 2>&1; then

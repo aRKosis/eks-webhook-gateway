@@ -1,7 +1,7 @@
 IMAGE   ?= eks-webhook-gateway
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: all fmt vet test build image image-debug clean dev-up dev-down dev-verify dev-webhooks
+.PHONY: all fmt vet test test-integration build image image-debug clean dev-up dev-down dev-verify dev-webhooks dev-gateway
 
 all: fmt vet test build
 
@@ -13,6 +13,12 @@ vet:
 
 test:
 	go test -race -count=1 ./...
+
+# Kernel-touching tests, as root in a throwaway container.
+test-integration:
+	docker run --rm --privileged -v "$(CURDIR)":/src -w /src \
+		-v ewg-go-cache:/cache -e GOMODCACHE=/cache/mod -e GOCACHE=/cache/build \
+		golang:1.27 go test -tags integration -count=1 ./...
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/eks-webhook-gateway ./cmd/eks-webhook-gateway
@@ -38,3 +44,6 @@ dev-verify:
 
 dev-webhooks:
 	dev/webhooks.sh
+
+dev-gateway:
+	dev/gateway.sh

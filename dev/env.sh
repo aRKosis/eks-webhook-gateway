@@ -23,6 +23,9 @@ WEBHOOK_IMAGE="${WEBHOOK_IMAGE:-ewg-test-webhook:dev}"
 WEBHOOK_SERVER_NS=ewg-webhooks # where the test webhooks run
 WEBHOOK_TARGET_NS=ewg-test     # the only namespace they intercept
 
+GATEWAY_IMAGE="${GATEWAY_IMAGE:-eks-webhook-gateway:dev}"
+GATEWAY_NS=ewg-gateway
+
 kc() { kubectl --context "$CONTEXT" "$@"; }
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }

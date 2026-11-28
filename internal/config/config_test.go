@@ -12,11 +12,7 @@ func env(m map[string]string) func(string) string {
 }
 
 func validEnv() map[string]string {
-	return map[string]string{
-		EnvPodCIDRs:    "10.35.0.0/16",
-		EnvReturnCIDRs: "10.251.0.0/16",
-		EnvPodIP:       "10.35.4.17",
-	}
+	return map[string]string{EnvPodCIDRs: "10.35.0.0/16"}
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -25,11 +21,9 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := Config{
-		PodCIDRs:    []netip.Prefix{netip.MustParsePrefix("10.35.0.0/16")},
-		ReturnCIDRs: []netip.Prefix{netip.MustParsePrefix("10.251.0.0/16")},
-		PodIP:       netip.MustParseAddr("10.35.4.17"),
-		Uplink:      "eth0",
-		RouteTable:  100,
+		PodCIDRs:   []netip.Prefix{netip.MustParsePrefix("10.35.0.0/16")},
+		RouteTable: 100,
+		Mark:       0x40,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Load() =\n%+v\nwant\n%+v", got, want)
@@ -38,18 +32,19 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadOverrides(t *testing.T) {
 	m := validEnv()
-	m[EnvReturnCIDRs] = "10.251.0.0/16, 10.252.0.0/24"
-	m[EnvNodeIP] = "10.251.3.4"
-	m[EnvUplink] = "ens5"
+	m[EnvPodCIDRs] = "10.35.0.0/16, 10.36.0.0/24"
 	m[EnvRouteTable] = "200"
-	m[EnvTargetGroupARN] = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/gwlb/abc"
+	m[EnvMark] = "0x100"
 	got, err := Load(env(m))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(got.ReturnCIDRs) != 2 || got.Uplink != "ens5" || got.RouteTable != 200 ||
-		got.NodeIP != netip.MustParseAddr("10.251.3.4") || got.TargetGroupARN == "" {
+	if len(got.PodCIDRs) != 2 || got.RouteTable != 200 || got.Mark != 0x100 {
 		t.Fatalf("overrides not applied: %+v", got)
+	}
+	m[EnvMark] = "128"
+	if got, err = Load(env(m)); err != nil || got.Mark != 128 {
+		t.Fatalf("decimal mark: %+v, %v", got, err)
 	}
 }
 
@@ -60,16 +55,14 @@ func TestLoadErrors(t *testing.T) {
 		wantErr string
 	}{
 		{"missing pod cidrs", func(m map[string]string) { delete(m, EnvPodCIDRs) }, EnvPodCIDRs},
-		{"missing return cidrs", func(m map[string]string) { delete(m, EnvReturnCIDRs) }, EnvReturnCIDRs},
-		{"missing pod ip", func(m map[string]string) { delete(m, EnvPodIP) }, EnvPodIP},
 		{"bad cidr", func(m map[string]string) { m[EnvPodCIDRs] = "10.35.0.0/33" }, EnvPodCIDRs},
 		{"host bits", func(m map[string]string) { m[EnvPodCIDRs] = "10.35.1.0/16" }, "host bits"},
-		{"ipv6 not yet", func(m map[string]string) { m[EnvReturnCIDRs] = "fd00::/64" }, "IPv4"},
-		{"pod ip outside pod cidr", func(m map[string]string) { m[EnvPodIP] = "10.99.0.1" }, "not inside"},
-		{"overlap", func(m map[string]string) { m[EnvReturnCIDRs] = "10.35.128.0/17" }, "overlaps"},
+		{"ipv6 not yet", func(m map[string]string) { m[EnvPodCIDRs] = "fd00::/64" }, "IPv4"},
 		{"reserved table", func(m map[string]string) { m[EnvRouteTable] = "254" }, EnvRouteTable},
 		{"non-numeric table", func(m map[string]string) { m[EnvRouteTable] = "main" }, EnvRouteTable},
-		{"tg without node ip", func(m map[string]string) { m[EnvTargetGroupARN] = "arn:x" }, EnvNodeIP},
+		{"zero mark", func(m map[string]string) { m[EnvMark] = "0" }, EnvMark},
+		{"bad mark", func(m map[string]string) { m[EnvMark] = "0xzz" }, EnvMark},
+		{"mark too big", func(m map[string]string) { m[EnvMark] = "0x100000000" }, EnvMark},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
