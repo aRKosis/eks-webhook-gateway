@@ -1,0 +1,8 @@
+/bin/
+*.test
+*.out
+coverage.*
+.idea/
+.vscode/
+.env
+.claude/settings.local.json
