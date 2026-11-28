@@ -2,6 +2,7 @@
 bin
 docs
 test
+!test/webhook
 *.test
 *.out
 .github

@@ -29,6 +29,10 @@ image ships two binaries: `gwlbtun` (AWS, C++, unmodified) and `eks-webhook-gate
     inside a **throwaway network namespace** created by the test (`runtime.LockOSThread` +
     `netns.New`). Skip with a clear message if not root. Never touch the host namespace.
   - **e2e** (`//go:build e2e`, `test/e2e/`): real gwlbtun + fake GWLB sender across namespaces.
+  - **local cluster** (`dev/`, see `dev/README.md`): kind + Cilium overlay that reproduces the EKS
+    control-plane-cannot-reach-pods condition. `dev/verify.sh` is the acceptance test for the whole
+    system (`EXPECT_PODNET=reachable` once the gateway works). Don't change what it expects to make
+    something pass.
 - Side effects go behind small interfaces defined by the consumer (`dataplane.Applier`,
   `targets.ELBv2API`, process runner). Fakes are hand-written in `_test.go` files. No mocking frameworks.
 - Prefer table-driven tests. Use `t.Helper()`, `t.Cleanup()` and `t.Context()`.

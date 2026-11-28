@@ -2,7 +2,8 @@ IMAGE   ?= eks-webhook-gateway
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 GO      ?= go
 
-.PHONY: all test test-integration test-e2e vet fmt lint build image image-debug clean
+.PHONY: all test test-integration test-e2e vet fmt lint build image image-debug clean \
+        dev-up dev-down dev-verify dev-webhooks
 
 all: fmt vet test build
 
@@ -41,3 +42,16 @@ image-debug:
 
 clean:
 	rm -rf bin/
+
+## Local EKS-like environment (kind + Cilium overlay + test webhooks). See dev/README.md.
+dev-up:
+	dev/up.sh
+
+dev-down:
+	dev/down.sh
+
+dev-verify:
+	dev/verify.sh
+
+dev-webhooks:
+	dev/webhooks.sh

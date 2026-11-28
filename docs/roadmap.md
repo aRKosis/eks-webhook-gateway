@@ -64,24 +64,45 @@ Acceptance: `make test-integration` green locally and in CI.
 - [ ] `slog` JSON logs for every action; non-zero exit on failure
 - [ ] Integration test: run the built binary as a hook inside a netns
 
-## M5: Local end-to-end harness (no AWS) ☐
+## L0: Local EKS-like environment ☑
 
-**Goal:** prove the full datapath with real gwlbtun on one Linux box.
+- [x] `dev/`: kind on a "VPC" docker network, CNI-less tainted control plane, `--enable-aggregator-routing`,
+  `unreachable` pod-CIDR route on the control plane, Cilium 1.20 VXLAN + KPR on workers only
+- [x] `test/webhook`: stdlib mutating/validating webhook that reports the source IP (unit tested)
+- [x] `podnet` (subject, on the "hybrid" node) and `hostnet` (control) deployments. Optional cert-manager
+- [x] `dev/verify.sh` with `EXPECT_PODNET=unreachable|reachable`
 
-- [ ] Port gwlbtun `tests/lib/geneve.py` (GENEVE + GWLB TLV class 0x0108: endpoint ID, attachment ID,
-  flow cookie) to Go in `test/e2e/fakegwlb/`, with an MIT-0 attribution header. Unit test the encoder
-  against byte fixtures captured from the Python sender.
-- [ ] Topology: `ns-vpc` (fake CP client + fake GWLB) ⇄ `ns-gw` (gwlbtun + our hook, `eth0` uplink) ⇄
-  `ns-pod` (HTTP server standing in for a webhook, in the "pod CIDR")
-- [ ] Assert: HTTP request from the fake CP IP reaches the webhook with src = gateway pod IP. The reply
-  re-enters GENEVE toward the fake GWLB with the original flow cookie
-- [ ] Runs from `make test-e2e` (uses the built image or a locally built gwlbtun)
+Follow-ups (unscheduled):
+- [ ] Routed hybrid node: `onprem` docker network plus a router container, so the hybrid node is not on the "VPC" L2
+- [ ] CI job that runs `dev/up.sh && dev/verify.sh` on a GitHub runner
+
+## M5: Fake GWLB + local end-to-end (no AWS) ☐
+
+**Goal:** prove the full datapath with real gwlbtun, first in netns, then in the `dev/` kind environment.
+
+- [ ] `internal/geneve` (or `test/fakegwlb/geneve`): port gwlbtun `tests/lib/geneve.py` (GENEVE + GWLB TLV
+  class 0x0108: endpoint ID, attachment ID, flow cookie) to Go, with an MIT-0 attribution header. Encoder
+  and decoder are unit tested against byte fixtures captured from the Python sender
+- [ ] `cmd/fake-gwlb` (test-only binary + image): TUN device receives pod-CIDR packets, picks a healthy
+  target by 5-tuple hash, encapsulates to `<target>:6081`, decapsulates replies back into the TUN.
+  Health-checks targets on TCP 6081 like GWLB. Static target list first, then moto (M6)
+- [ ] netns e2e (`make test-e2e`): `ns-vpc` (client + fake GWLB) ⇄ `ns-gw` (gwlbtun + our hook) ⇄
+  `ns-pod` (HTTP server). Assert the webhook sees src = gateway IP and the reply returns through GENEVE
+  with the original flow cookie
+- [ ] kind e2e: run fake-gwlb as a container on `ewg-vpc`, deploy the gateway (M9 manifests, or a
+  dev-only manifest until then), `docker exec ewg-control-plane ip route replace 10.35.0.0/16 via <fake-gwlb>`,
+  then `EXPECT_PODNET=reachable dev/verify.sh` passes and podnet warnings show the gateway pod IP
+  (plus cert-manager, if installed)
 
 ## M6: `run` supervisor + self-registration ☐
 
 - [ ] `supervisor.GwlbtunArgs` (pure, table tests)
 - [ ] Process runner interface. Tests with a fake process (helper binary built in `TestMain`)
 - [ ] `targets.ELBv2API` → real SDK v2 method set. Hand-written fake records calls
+- [ ] Local AWS: a [moto](https://github.com/getmoto/moto) server container on `ewg-vpc` with a pre-created
+  target group. The gateway points `AWS_ENDPOINT_URL_ELASTIC_LOAD_BALANCING_V2` at it, and fake-gwlb reads
+  targets from it. Verify how far moto models GENEVE/gateway target groups; fall back to a TCP TG if needed.
+  (moto is preferred because it is fully open source. Check LocalStack's current licensing before considering it.)
 - [ ] Register after health port accepts. Deregister on SIGTERM **before** stopping gwlbtun
 - [ ] Error policy: AWS throttling/backoff, and what happens if register fails (exit vs retry; decide and document)
 - [ ] Least-privilege IAM policy JSON in `deploy/iam/`

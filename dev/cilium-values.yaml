@@ -1,0 +1,79 @@
+# Cilium Helm values for the local EKS-like environment. They mirror the blog's EKS settings
+# (see CREDITS.md). Pod CIDR and API server host are passed with --set by dev/up.sh.
+
+# Overlay networking: only node-to-node reachability is needed. VXLAN, not GENEVE,
+# because GWLB owns UDP 6081 on the nodes.
+routingMode: tunnel
+tunnelProtocol: vxlan
+
+ipam:
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4MaskSize: 24
+
+# kube-proxy is disabled in kind (kubeProxyMode: none), as on the blog's EKS cluster.
+kubeProxyReplacement: true
+k8sServicePort: 6443
+
+# EKS has no node for the control plane, so nothing of Cilium may run there. Without an
+# agent, the control-plane node has no route into the overlay. That matches the EKS
+# control-plane ENIs, which only see the VPC.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: node-role.kubernetes.io/control-plane
+              operator: DoesNotExist
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            k8s-app: cilium
+
+# cilium-envoy is a separate DaemonSet that must sit next to an agent (podAffinity). Without
+# the same exclusion its control-plane pod stays Pending forever and `helm --wait` times out.
+# Helm replaces lists, so the chart's default affinity is restated in full.
+envoy:
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              k8s-app: cilium-envoy
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              k8s-app: cilium
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: cilium.io/no-schedule
+                operator: NotIn
+                values: ["true"]
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+
+operator:
+  replicas: 1
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+
+# Pull through the host's docker cache where possible.
+image:
+  pullPolicy: IfNotPresent
+
+hubble:
+  enabled: true
+  relay:
+    enabled: false
