@@ -21,39 +21,40 @@ EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook chang
 
 Full packet walk: [docs/architecture.md](docs/architecture.md).
 
-## What this repo adds to the original lab setup
+## What this repo aims to add to the original lab setup
 
 | Original (blog) | Here |
 |---|---|
-| bash `tunnel-helper.sh` + `iptables`/`ip` | Go `hook` subcommand using netlink + nftables, idempotent, unit and netns tested |
-| `aws-cli` init container, register only | `run` supervisor: register, deregister on shutdown, GC stale targets |
-| `privileged: true` | goal: `NET_ADMIN` only (see roadmap M10) |
+| bash `tunnel-helper.sh` + `iptables`/`ip` | Go `hook` command using netlink + nftables |
+| `aws-cli` init container, register only | register, deregister on shutdown, clean up stale targets |
+| `privileged: true` | `NET_ADMIN` only |
 | hand-built image | reproducible multi-stage image, gwlbtun pinned by tag and commit |
-| — | optional AWS Load Balancer Controller `TargetGroupBinding` mode (spike, M8) |
+| — | optional AWS Load Balancer Controller `TargetGroupBinding` mode |
 
 ## Layout
 
 ```
-cmd/eks-webhook-gateway/   CLI: run | hook | version
-internal/config/           env -> validated Config            (implemented, tested)
-internal/hookargs/         gwlbtun hook argv parsing          (implemented, tested)
-internal/dataplane/        Plan (pure) + Applier (nft/netlink) (M2, M3)
-internal/supervisor/       runs gwlbtun, target lifecycle     (M6)
-internal/targets/          ELBv2 register/deregister/GC       (M6, M7)
-test/e2e/                  local netns + fake GWLB harness    (M5)
-docs/                      architecture, roadmap, ADRs
+cmd/eks-webhook-gateway/   CLI: hook | version
+internal/config/           environment -> validated Config
+internal/hookargs/         gwlbtun hook arguments
+internal/dataplane/        NAT and return routing (interface only)
+internal/targets/          GWLB target registration (interface only)
+test/webhook/              admission webhook used by the dev cluster
+dev/                       local EKS-like cluster
+docs/                      architecture and roadmap
 ```
 
 ## Development
 
 ```sh
-make test              # unit tests (no root, no AWS)
-make test-integration  # netns tests, needs sudo
-make image             # builds gwlbtun + this binary into one image
+make all          # format check, vet, unit tests, build
+make image        # gwlbtun + this binary in one image
+make dev-up       # local EKS-like cluster (dev/README.md)
+make dev-verify
 ```
 
 Contributors and coding agents: read [CLAUDE.md](CLAUDE.md) first.
 
 ## License
 
-TBD. gwlbtun is MIT-0 (Amazon). Its license is shipped in the image.
+[Apache 2.0](LICENSE). The image also ships gwlbtun (MIT-0) with its license files.

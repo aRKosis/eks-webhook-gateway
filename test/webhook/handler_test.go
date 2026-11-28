@@ -103,8 +103,7 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// The warning is how a human sees *which source IP* reached the webhook:
-// the control plane's IP directly, or the gateway pod's IP after masquerade.
+// The warning shows whether traffic arrived directly or through the gateway's NAT.
 func TestWarningReportsSourceAddress(t *testing.T) {
 	for _, path := range []string{"/mutate", "/validate"} {
 		_, out := do(t, newHandler("srv"), http.MethodPost, path, review(t, `{"metadata":{"name":"cm"}}`))

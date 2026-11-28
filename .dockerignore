@@ -1,9 +1,7 @@
 .git
 bin
+dev
 docs
 test
 !test/webhook
-*.test
-*.out
 .github
-.claude

@@ -25,13 +25,11 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	want := Config{
-		PodCIDRs:       []netip.Prefix{netip.MustParsePrefix("10.35.0.0/16")},
-		ReturnCIDRs:    []netip.Prefix{netip.MustParsePrefix("10.251.0.0/16")},
-		PodIP:          netip.MustParseAddr("10.35.4.17"),
-		Uplink:         "eth0",
-		RouteTable:     100,
-		PodIPRulePrio:  1000,
-		ReturnRulePrio: 1110,
+		PodCIDRs:    []netip.Prefix{netip.MustParsePrefix("10.35.0.0/16")},
+		ReturnCIDRs: []netip.Prefix{netip.MustParsePrefix("10.251.0.0/16")},
+		PodIP:       netip.MustParseAddr("10.35.4.17"),
+		Uplink:      "eth0",
+		RouteTable:  100,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Load() =\n%+v\nwant\n%+v", got, want)

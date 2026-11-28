@@ -1,147 +1,108 @@
 #!/usr/bin/env bash
-# Build, load and deploy the test webhooks:
-#
-#   podnet   regular pod on the overlay, pinned to the "hybrid" node: the case the gateway must fix
-#   hostnet  hostNetwork pod on an EC2 worker: the control, reachable without the gateway
-#
-# Both serve the same binary (test/webhook). The webhook configurations only intercept
-# ConfigMaps in namespace $WEBHOOK_TARGET_NS that carry label ewg.dev/via=<podnet|hostnet>,
-# so a broken webhook cannot wedge the cluster.
+# Build and deploy the test webhooks (test/webhook):
+#   podnet   on the overlay, on the hybrid node: the case the gateway must fix
+#   hostnet  on the host network: the control, reachable without the gateway
+# They only intercept ConfigMaps in $WEBHOOK_TARGET_NS labelled ewg.dev/via=<name>.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 require docker kind kubectl openssl
 
-HOSTNET_PORT=18443
-
-# ---------- image ----------
 log "building $WEBHOOK_IMAGE"
 docker build -q -f "$REPO_ROOT/test/webhook/Dockerfile" -t "$WEBHOOK_IMAGE" "$REPO_ROOT" >/dev/null
 kind load docker-image "$WEBHOOK_IMAGE" --name "$CLUSTER" >/dev/null
 
-# ---------- TLS ----------
-# The API server verifies the cert against <service>.<namespace>.svc even when it dials the
-# endpoint IP directly, so the SANs are service names.
-CERT_DIR="$STATE_DIR/webhook-tls"
-if [[ ! -f "$CERT_DIR/tls.crt" ]]; then
-  log "generating webhook CA and serving certificate"
-  mkdir -p "$CERT_DIR"
+# The API server checks the certificate against <service>.<namespace>.svc.
+tls="$STATE_DIR/webhook-tls"
+if [[ ! -f "$tls/tls.crt" ]]; then
+  log "generating webhook certificates"
+  mkdir -p "$tls"
   openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=ewg-test-webhook-ca" \
-    -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" 2>/dev/null
+    -keyout "$tls/ca.key" -out "$tls/ca.crt" 2>/dev/null
   openssl req -newkey rsa:2048 -nodes -subj "/CN=ewg-test-webhook" \
-    -keyout "$CERT_DIR/tls.key" -out "$CERT_DIR/tls.csr" 2>/dev/null
-  printf 'subjectAltName=DNS:podnet.%s.svc,DNS:hostnet.%s.svc\nextendedKeyUsage=serverAuth\n' \
-    "$WEBHOOK_SERVER_NS" "$WEBHOOK_SERVER_NS" >"$CERT_DIR/ext.cnf"
-  openssl x509 -req -in "$CERT_DIR/tls.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" \
-    -CAcreateserial -days 365 -extfile "$CERT_DIR/ext.cnf" -out "$CERT_DIR/tls.crt" 2>/dev/null
+    -keyout "$tls/tls.key" -out "$tls/tls.csr" 2>/dev/null
+  openssl x509 -req -in "$tls/tls.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -CAcreateserial -days 365 \
+    -extfile <(echo "subjectAltName=DNS:podnet.$WEBHOOK_SERVER_NS.svc,DNS:hostnet.$WEBHOOK_SERVER_NS.svc") \
+    -out "$tls/tls.crt" 2>/dev/null
 fi
-CA_BUNDLE="$(base64 -w0 <"$CERT_DIR/ca.crt")"
+ca_bundle="$(base64 -w0 <"$tls/ca.crt")"
 
-# ---------- namespaces + secret ----------
-kc create namespace "$WEBHOOK_SERVER_NS" --dry-run=client -o yaml | kc apply -f - >/dev/null
-kc create namespace "$WEBHOOK_TARGET_NS" --dry-run=client -o yaml | kc apply -f - >/dev/null
+apply() { kc apply -f - >/dev/null; }
+
+for ns in "$WEBHOOK_SERVER_NS" "$WEBHOOK_TARGET_NS"; do
+  kc create namespace "$ns" --dry-run=client -o yaml | apply
+done
 kc -n "$WEBHOOK_SERVER_NS" create secret tls webhook-tls \
-  --cert="$CERT_DIR/tls.crt" --key="$CERT_DIR/tls.key" --dry-run=client -o yaml | kc apply -f - >/dev/null
+  --cert="$tls/tls.crt" --key="$tls/tls.key" --dry-run=client -o yaml | apply
 
-# ---------- servers ----------
-log "deploying webhook servers"
-kc apply -f - >/dev/null <<EOF
+# server NAME COMPUTE_TYPE HOST_NETWORK PORT
+server() {
+  cat <<EOF
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: podnet, namespace: ${WEBHOOK_SERVER_NS}, labels: {app: podnet}}
+metadata: {name: $1, namespace: $WEBHOOK_SERVER_NS}
 spec:
-  replicas: 1
-  selector: {matchLabels: {app: podnet}}
+  selector: {matchLabels: {app: $1}}
   template:
-    metadata: {labels: {app: podnet}}
+    metadata: {labels: {app: $1}}
     spec:
-      # Webhooks on hybrid nodes are the motivating case in the blog.
-      nodeSelector: {eks.amazonaws.com/compute-type: hybrid}
+      hostNetwork: $3
+      nodeSelector: {eks.amazonaws.com/compute-type: $2}
       containers:
         - name: webhook
-          image: ${WEBHOOK_IMAGE}
-          imagePullPolicy: IfNotPresent
-          args: ["-addr=:8443"]
+          image: $WEBHOOK_IMAGE
+          args: ["-addr=:$4"]
           env:
             - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
-            - {name: WEBHOOK_NAME, value: "podnet/\$(POD_NAME)"}
-          ports: [{containerPort: 8443, name: https}]
+            - {name: WEBHOOK_NAME, value: "$1/\$(POD_NAME)"}
+          ports: [{containerPort: $4, name: https}]
           readinessProbe: {httpGet: {path: /healthz, port: https, scheme: HTTPS}}
           volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
       volumes: [{name: tls, secret: {secretName: webhook-tls}}]
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: podnet, namespace: ${WEBHOOK_SERVER_NS}}
+metadata: {name: $1, namespace: $WEBHOOK_SERVER_NS}
 spec:
-  selector: {app: podnet}
+  selector: {app: $1}
   ports: [{port: 443, targetPort: https}]
 ---
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: hostnet, namespace: ${WEBHOOK_SERVER_NS}, labels: {app: hostnet}}
-spec:
-  replicas: 1
-  selector: {matchLabels: {app: hostnet}}
-  template:
-    metadata: {labels: {app: hostnet}}
-    spec:
-      hostNetwork: true
-      dnsPolicy: ClusterFirstWithHostNet
-      nodeSelector: {eks.amazonaws.com/compute-type: ec2}
-      containers:
-        - name: webhook
-          image: ${WEBHOOK_IMAGE}
-          imagePullPolicy: IfNotPresent
-          args: ["-addr=:${HOSTNET_PORT}"]
-          env:
-            - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
-            - {name: WEBHOOK_NAME, value: "hostnet/\$(POD_NAME)"}
-          ports: [{containerPort: ${HOSTNET_PORT}, name: https}]
-          readinessProbe: {httpGet: {path: /healthz, port: https, scheme: HTTPS}}
-          volumeMounts: [{name: tls, mountPath: /tls, readOnly: true}]
-      volumes: [{name: tls, secret: {secretName: webhook-tls}}]
----
-apiVersion: v1
-kind: Service
-metadata: {name: hostnet, namespace: ${WEBHOOK_SERVER_NS}}
-spec:
-  selector: {app: hostnet}
-  ports: [{port: 443, targetPort: https}]
 EOF
-kc -n "$WEBHOOK_SERVER_NS" rollout status deploy/podnet --timeout=3m
-kc -n "$WEBHOOK_SERVER_NS" rollout status deploy/hostnet --timeout=3m
+}
 
-# ---------- webhook configurations ----------
-log "registering webhook configurations (scoped to namespace $WEBHOOK_TARGET_NS)"
-webhook_entries() { # $1 = mutate|validate
+# webhooks ACTION, one entry per server
+webhooks() {
+  local via
   for via in podnet hostnet; do
     cat <<EOF
-  - name: ${via}.${1}.ewg.dev
-    admissionReviewVersions: ["v1"]
+  - name: $via.$1.ewg.dev
+    admissionReviewVersions: [v1]
     sideEffects: None
-    failurePolicy: Fail
     timeoutSeconds: 3
     clientConfig:
-      service: {name: ${via}, namespace: ${WEBHOOK_SERVER_NS}, path: /${1}, port: 443}
-      caBundle: ${CA_BUNDLE}
+      service: {name: $via, namespace: $WEBHOOK_SERVER_NS, path: /$1}
+      caBundle: $ca_bundle
     rules:
-      - {apiGroups: [""], apiVersions: ["v1"], operations: ["CREATE", "UPDATE"], resources: ["configmaps"]}
-    namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ${WEBHOOK_TARGET_NS}}}
-    objectSelector: {matchLabels: {ewg.dev/via: ${via}}}
+      - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [configmaps]}
+    namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: $WEBHOOK_TARGET_NS}}
+    objectSelector: {matchLabels: {ewg.dev/via: $via}}
 EOF
   done
 }
-kc apply -f - >/dev/null <<EOF
+
+log "deploying test webhooks"
+{ server podnet hybrid false 8443; server hostnet ec2 true 18443; } | apply
+for d in podnet hostnet; do kc -n "$WEBHOOK_SERVER_NS" rollout status "deploy/$d" --timeout=3m; done
+
+apply <<EOF
 apiVersion: admissionregistration.k8s.io/v1
 kind: MutatingWebhookConfiguration
 metadata: {name: ewg-test}
 webhooks:
-$(webhook_entries mutate)
+$(webhooks mutate)
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingWebhookConfiguration
 metadata: {name: ewg-test}
 webhooks:
-$(webhook_entries validate)
+$(webhooks validate)
 EOF
-log "test webhooks ready"

@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Minimal admission.k8s.io/v1 types: enough for this test server, no k8s.io deps.
+// Minimal admission.k8s.io/v1 types, to avoid k8s.io dependencies.
 type admissionReview struct {
 	APIVersion string             `json:"apiVersion"`
 	Kind       string             `json:"kind"`
@@ -24,13 +24,12 @@ type admissionRequest struct {
 }
 
 type admissionResponse struct {
-	UID       string  `json:"uid"`
-	Allowed   bool    `json:"allowed"`
-	Result    *status `json:"status,omitempty"`
-	PatchType *string `json:"patchType,omitempty"`
-	// Patch is the JSON patch; encoding/json base64-encodes []byte, as the API expects.
-	Patch    []byte   `json:"patch,omitempty"`
-	Warnings []string `json:"warnings,omitempty"`
+	UID       string   `json:"uid"`
+	Allowed   bool     `json:"allowed"`
+	Result    *status  `json:"status,omitempty"`
+	PatchType *string  `json:"patchType,omitempty"`
+	Patch     []byte   `json:"patch,omitempty"` // base64-encoded by encoding/json
+	Warnings  []string `json:"warnings,omitempty"`
 }
 
 type status struct {
@@ -51,8 +50,7 @@ const (
 	maxBody             = 1 << 20
 )
 
-// newHandler returns the webhook mux. name identifies this server in patches,
-// deny messages and warnings (e.g. "podnet/<pod-name>").
+// newHandler serves the webhook endpoints. name identifies this server in responses.
 func newHandler(name string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
@@ -129,7 +127,7 @@ func validate(name string, obj objectMeta) (*admissionResponse, error) {
 	return &admissionResponse{Allowed: true}, nil
 }
 
-// jsonPointerEscape escapes a JSON Pointer (RFC 6901) reference token.
+// jsonPointerEscape escapes an RFC 6901 reference token.
 func jsonPointerEscape(s string) string {
 	return strings.NewReplacer("~", "~0", "/", "~1").Replace(s)
 }

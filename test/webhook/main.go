@@ -1,14 +1,10 @@
-// Command ewg-test-webhook is a tiny mutating + validating admission webhook
-// used by the local dev environment (dev/) to prove whether the API server can
-// reach a webhook running on the pod network.
+// Command ewg-test-webhook is the admission webhook used by the dev environment.
 //
 //	POST /mutate    adds annotation ewg.dev/mutated-by=<name>
 //	POST /validate  denies objects labelled ewg.dev/deny=true
 //	GET  /healthz
 //
-// Every admission response carries a warning naming the source IP that reached
-// the webhook. kubectl prints it, which shows whether traffic was masqueraded
-// by the gateway.
+// Responses carry a warning naming the caller's IP, which kubectl prints.
 package main
 
 import (

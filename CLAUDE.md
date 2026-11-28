@@ -1,80 +1,60 @@
-# Agent & contributor guide
+# Working in this repo
 
-Read this first, then `docs/architecture.md` and `docs/roadmap.md`.
+eks-webhook-gateway lets the EKS control plane reach admission webhooks on a Cilium overlay
+network, by routing through an AWS Gateway Load Balancer. It is a Go implementation of a design
+by Jean-Francois Nadeau. Read [docs/architecture.md](docs/architecture.md) for how it works and
+[docs/roadmap.md](docs/roadmap.md) for what comes next.
 
-## What this is
+## Picking up work
 
-A Go reimplementation of Jean-Francois Nadeau's GWLB + gwlbtun approach for making a Cilium
-overlay pod network reachable from the EKS control plane (admission webhooks). One container
-image ships two binaries: `gwlbtun` (AWS, C++, unmodified) and `eks-webhook-gateway` (this repo).
+Take the next step in the roadmap unless asked for something else. Each step says how to tell
+it is done. If a step needs a design choice the architecture doc lists as open, propose the
+choice and wait for an answer before building on it.
 
-## How to pick up work
+## Style
 
-1. Open `docs/roadmap.md`. Take the **lowest-numbered milestone that is not done** unless told otherwise.
-   Each milestone card lists: goal, tests to write first, acceptance criteria, and open questions.
-2. If a milestone needs a design decision not already in `docs/adr/`, write a short ADR
-   (`docs/adr/NNNN-title.md`, status "Proposed") and **stop for human review** before implementing.
-3. When done: tick the milestone's checkboxes in the roadmap, and note anything you learned
-   under "Findings" in that card.
+The maintainer reads everything here and wants it short.
 
-## Test-driven development: non-negotiable
+- Write plain, terse code and prose. Prefer deleting to explaining.
+- Comments are hints: one line on why, never a restatement of the code. If something needs a
+  paragraph, open a GitHub issue and link it from a one-line comment.
+- Add code only when a roadmap step needs it. No stubs, placeholder packages or speculative
+  options. An interface earns its place when something calls it.
+- Docs describe what exists. Plans belong in the roadmap.
 
-- Write or un-skip the failing test **first**, run it, and watch it fail for the right reason. Then implement.
-- Spec tests that encode intended behaviour (e.g. `internal/dataplane/plan_test.go`) must not be
-  weakened to make code pass. Changing them needs an ADR.
-- Test tiers (keep them separate):
-  - **unit** (`go test ./...`): pure logic, fakes for every side effect. No root, network, AWS, or
-    sleeps. Must run in under 10s total.
-  - **integration** (`//go:build integration`, `make test-integration`): real netlink/nftables
-    inside a **throwaway network namespace** created by the test (`runtime.LockOSThread` +
-    `netns.New`). Skip with a clear message if not root. Never touch the host namespace.
-  - **e2e** (`//go:build e2e`, `test/e2e/`): real gwlbtun + fake GWLB sender across namespaces.
-  - **local cluster** (`dev/`, see `dev/README.md`): kind + Cilium overlay that reproduces the EKS
-    control-plane-cannot-reach-pods condition. `dev/verify.sh` is the acceptance test for the whole
-    system (`EXPECT_PODNET=reachable` once the gateway works). Don't change what it expects to make
-    something pass.
-- Side effects go behind small interfaces defined by the consumer (`dataplane.Applier`,
-  `targets.ELBv2API`, process runner). Fakes are hand-written in `_test.go` files. No mocking frameworks.
-- Prefer table-driven tests. Use `t.Helper()`, `t.Cleanup()` and `t.Context()`.
+## Testing
+
+Write the failing test first, then the code.
+
+- `make all` runs the format check, vet, unit tests and build. Unit tests need no root,
+  network or AWS. Put side effects behind a small interface and fake it by hand in the test.
+- Code that touches the kernel is tested in a network namespace the test creates and throws
+  away, never the host's.
+- `make dev-up && make dev-verify` checks the whole system on a local cluster
+  ([dev/README.md](dev/README.md)). Today the pod-network webhook is expected to fail. Once
+  the gateway works, `EXPECT_PODNET=reachable make dev-verify` is the acceptance test. Don't
+  change what it expects in order to pass it.
 
 ## Conventions
 
-- Go version is whatever `go.mod` says. Stdlib first. Each new dependency needs a reason in the PR
-  or commit message. Expected dependencies:
-  - `github.com/vishvananda/netlink`, `github.com/vishvananda/netns` (rules, routes, link sysctls)
-  - `github.com/google/nftables` (NAT; **no** shelling out to `iptables`/`nft`/`ip`)
-  - `github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2` (targets)
-  - `sigs.k8s.io/controller-runtime` only if/when M7/M8 need a K8s client
-- Logging: `log/slog`, JSON handler, to stderr. gwlbtun only logs non-zero hook exits, so the
-  `hook` command must log every action and failure itself.
-- Configuration: env vars only (`internal/config`, prefix `EWG_`). Add new vars there with tests
-  and document them in `docs/architecture.md`.
-- Errors: wrap with `%w` and context. No panics outside `main`.
-- IPv4 only until the IPv6 milestone. Reject IPv6 config explicitly (already done in config).
-- Everything the `hook` does must be **idempotent** (gwlbtun can re-run CREATE after a restart).
+- Standard library first. A new dependency needs a reason in the commit message.
+- Program the kernel through netlink and nftables libraries, not by running `ip` or `iptables`.
+- Configuration comes from `EWG_*` environment variables in `internal/config`.
+- Log with `log/slog` to stderr. gwlbtun hides hook output unless the hook fails, so the hook
+  must report its own errors clearly.
+- IPv4 only for now.
 
-## Credits & licensing rules
+## Things that are easy to get wrong
 
-- Credit Jean-Francois Nadeau as the originator wherever the design is described (README, docs, image).
-- Do **not** copy text, diagrams or scripts verbatim from the article (it is All Rights Reserved).
-  Link to it and describe behaviour in your own words.
-- Code ported from gwlbtun (MIT-0) keeps a header naming the source file and "Copyright Amazon.com, Inc.
-  or its affiliates. SPDX-License-Identifier: MIT-0".
+- The gateway must start without any admission webhook, since it is what makes them reachable.
+  It can't depend on the AWS Load Balancer Controller, cert-manager or similar.
+- gwlbtun can repeat a CREATE hook after a restart, so setup and teardown must be safe to rerun.
+- GWLB always sends GENEVE to UDP 6081. Cilium must use VXLAN or the two collide.
+- gwlbtun runs hooks through `/bin/sh`, so the image needs a shell.
+- Gateway pods belong on EC2 nodes, not hybrid nodes.
 
-## Commands
+## Credit
 
-```sh
-make fmt vet test          # before every commit
-make test-integration      # if you touched internal/dataplane apply code
-make image                 # if you touched Dockerfile or the binary's runtime deps
-```
-
-## Constraints to remember
-
-- The gateway must **not depend on any admission webhook** to start (that is the problem it solves).
-  Example: it cannot require an AWS Load Balancer Controller `TargetGroupBinding` to exist first.
-- GWLB always uses GENEVE on UDP 6081, and its health check port is set on the target group.
-  Cilium must use VXLAN, not GENEVE, or it collides with UDP 6081 on the node.
-- gwlbtun runs hooks via `/bin/sh -c "<cmd> \"$@\"" sh MODE gwi-X gwo-X ENDPOINT_ID`. The runtime image
-  needs `/bin/sh`.
-- Gateway pods run on EC2 nodes only (not on `eks.amazonaws.com/compute-type=hybrid`).
+- Credit Jean-Francois Nadeau wherever the design is described. Link to the article; don't copy
+  its text, diagrams or scripts, which are all rights reserved.
+- Code ported from gwlbtun (MIT-0) keeps a header naming its source and Amazon's copyright.

@@ -30,7 +30,7 @@ The container image builds and ships **gwlbtun** unmodified:
 - Vendored dependencies shipped in the binary: Boost (BSL-1.0), nlohmann/json (MIT), libyaml (MIT).
 - License files are installed in the image under `/usr/share/doc/gwlbtun/`.
 
-The planned local end-to-end harness (roadmap M5) will port gwlbtun's GENEVE/GWLB test sender
+The planned fake GWLB (see the roadmap) will port gwlbtun's GENEVE/GWLB test sender
 (`tests/lib/geneve.py`, MIT-0) to Go. Ported files must keep an attribution header.
 
 ## Further references
