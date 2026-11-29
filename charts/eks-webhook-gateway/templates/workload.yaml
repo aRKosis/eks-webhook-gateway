@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: {{ .Values.kind }}
+metadata:
+  name: {{ include "ewg.fullname" . }}
+  labels:
+    {{- include "ewg.labels" . | nindent 4 }}
+spec:
+  {{- if eq .Values.kind "Deployment" }}
+  replicas: {{ .Values.replicas }}
+  strategy:
+    {{- with .Values.updateStrategy }}
+    {{- toYaml . | nindent 4 }}
+    {{- else }}
+    # A new gateway can't share a node, and port 6081, with the one it replaces.
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+    {{- end }}
+  {{- else }}
+  updateStrategy:
+    {{- with .Values.updateStrategy }}
+    {{- toYaml . | nindent 4 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 1}
+    {{- end }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ewg.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ewg.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/gwlbtun-config: {{ include "ewg.gwlbtunConfig" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # The load balancer can only reach node IPs, and a TargetGroupBinding registers pod IPs.
+      hostNetwork: true
+      serviceAccountName: {{ include "ewg.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: gateway
+          image: {{ include "ewg.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [ingress]
+          env:
+            - name: EWG_POD_CIDRS
+              value: {{ join "," .Values.podCIDRs | quote }}
+            - name: EWG_ROUTE_TABLE
+              value: {{ .Values.routeTable | quote }}
+            - name: EWG_FWMARK
+              value: {{ .Values.fwmark | quote }}
+          ports:
+            - {name: tunnel, containerPort: {{ .Values.ports.tunnel }}, protocol: UDP}
+            - {name: health, containerPort: {{ .Values.ports.health }}, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: health}
+          livenessProbe:
+            tcpSocket: {port: health}
+            initialDelaySeconds: 10
+          volumeMounts:
+            - {name: gwlbtun, mountPath: /etc/gwlbtun, readOnly: true}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: gwlbtun
+          configMap:
+            name: {{ include "ewg.fullname" . }}
+      {{- with include "ewg.affinity" . }}
+      affinity:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

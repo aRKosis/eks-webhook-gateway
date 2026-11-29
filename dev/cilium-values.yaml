@@ -1,0 +1,52 @@
+# Cilium values for the dev cluster, following the blog's EKS settings (CREDITS.md).
+# dev/up.sh adds the pod CIDR and API server host.
+
+routingMode: tunnel
+tunnelProtocol: vxlan # not geneve: GWLB owns UDP 6081 on the nodes
+
+ipam:
+  mode: cluster-pool
+  operator:
+    clusterPoolIPv4MaskSize: 24
+
+kubeProxyReplacement: true
+k8sServicePort: 6443
+
+# Keep Cilium off the control plane so it has no path into the overlay, like EKS.
+# The agent and envoy affinities restate the chart defaults plus that one rule.
+affinity:
+  nodeAffinity: &workersOnly
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector: {matchLabels: {k8s-app: cilium}}
+
+envoy:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+              - {key: cilium.io/no-schedule, operator: NotIn, values: ["true"]}
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector: {matchLabels: {k8s-app: cilium}}
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector: {matchLabels: {k8s-app: cilium-envoy}}
+
+operator:
+  replicas: 1
+  affinity:
+    nodeAffinity: *workersOnly
+
+hubble:
+  relay:
+    enabled: false

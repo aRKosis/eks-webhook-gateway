@@ -1,0 +1,21 @@
+{{- if .Values.service.enabled }}
+# For a TargetGroupBinding's serviceRef. It registers the endpoints, which are node IPs
+# because the gateway uses the host network.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ewg.fullname" . }}
+  labels:
+    {{- include "ewg.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ewg.selectorLabels" . | nindent 4 }}
+  ports:
+    - {name: tunnel, port: {{ .Values.ports.tunnel }}, targetPort: tunnel, protocol: UDP}
+    - {name: health, port: {{ .Values.ports.health }}, targetPort: health, protocol: TCP}
+{{- end }}

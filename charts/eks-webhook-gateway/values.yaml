@@ -1,0 +1,144 @@
+# -- Workload type: `Deployment` (a fixed number of gateways) or `DaemonSet` (one per matching node).
+kind: Deployment
+
+# -- Number of gateways. `Deployment` only.
+replicas: 2
+
+# -- Overlay pod CIDRs. Required: the only destinations tunnel traffic may reach.
+podCIDRs: []
+
+# -- Private routing table for the gateway's own replies to the load balancer. The node's main table is never touched.
+routeTable: 100
+
+# -- Mark on tunnel connections and their replies, decimal or hex. Must not collide with Cilium's marks (0xf00).
+fwmark: "0x40"
+
+ports:
+  # -- GENEVE from the load balancer, over UDP. Fixed: gwlbtun and the load balancer both use 6081.
+  tunnel: 6081
+  # -- gwlbtun's health check, over TCP. Must match the target group's health check port.
+  health: 6081
+
+gwlbtun:
+  # gwlbtun's configuration file, mounted from a ConfigMap. Keys and defaults follow the OPTIONS
+  # table in https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler/blob/fe06d56a4fef40899aa5351f71559a46d52bbb8a/GwlbtunConfig.cpp
+  # Unset keys keep gwlbtun's default. The gateway owns the hooks (`cmdnew`, `cmddel`), the
+  # interfaces (`interface`) and the health port (`ports.health`), so those are refused, as are
+  # the command-line-only options.
+  config:
+    # -- Seconds without traffic before an endpoint's tunnel is removed; `0` never removes it (`tunnelTimeout`).
+    timeout: 0
+    # -- Idle timeout for TCP flows, in seconds (`tcpCacheTimeout`). Keep it equal to the load balancer's TCP idle timeout.
+    idle: 350
+    # -- Report health check details as JSON (`jsonHealth`).
+    json: false
+    # -- Answer health checks with only a status code (clears `detailedHealth`).
+    simple: false
+    # -- Log levels by section, for example `all=debug` or `core=info,geneve=debug` (`logging`).
+    # @default -- `info` everywhere
+    logging: ""
+    # -- (int) Number of UDP receiver threads (`udpPlan`).
+    # @default -- one per network receive queue
+    udpthreads:
+    # -- CPUs for the UDP receiver threads, for example `1-2,4`; takes precedence over `udpthreads` (`udpPlan`).
+    # @default -- `nearest`: each thread pinned near its receive queue
+    udpaffinity: ""
+    # -- (int) Number of tunnel threads (`tunThreads`).
+    # @default -- one per core
+    tunthreads:
+    # -- CPUs for the tunnel threads; takes precedence over `tunthreads` (`tunThreads`).
+    # @default -- unpinned
+    tunaffinity: ""
+    # -- Send buffer per return socket, in MB (`sndBufSizeMB`).
+    sndbuf: 16
+    # -- Receive buffer per UDP socket, in MB (`rcvBufSizeMB`). Needs `net.core.rmem_max` at least this large.
+    rcvbuf: 128
+    # -- Busy-poll time per receive, in microseconds; `0` turns it off (`busyPollUsec`).
+    busypoll: 0
+    # -- Flow cache sizes, as `v4TCP,v4UDP,v4Other,v6TCP,v6UDP,v6Other`; prefix one with `vpce-<id>:` for that endpoint (`defaultReserve`, `perEndpointReserve`).
+    # @default -- `16384,16384,1024,1024,1024,1024`
+    reserve: []
+
+image:
+  # -- Image registry. Leave empty for an image already on the nodes.
+  registry: ghcr.io
+  # -- Image repository.
+  repository: arkosis/eks-webhook-gateway
+  # -- Image tag.
+  # @default -- the chart's `appVersion`
+  tag: ""
+  # -- Image pull policy.
+  pullPolicy: IfNotPresent
+
+# -- Secrets for pulling the image.
+imagePullSecrets: []
+
+# -- Override the chart name.
+nameOverride: ""
+# -- Override the full resource name.
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Create a service account.
+  create: true
+  # -- Service account name.
+  # @default -- the full resource name if `create` is true, else `default`
+  name: ""
+  # -- Service account annotations, for example an IAM role.
+  annotations: {}
+  # -- Mount the service account token. The gateway doesn't use the Kubernetes API.
+  automount: false
+
+service:
+  # -- Create a Service for the gateway pods. A `TargetGroupBinding` needs one; see docs/targetgroupbinding.md.
+  enabled: true
+  # -- Service annotations.
+  annotations: {}
+
+defaultAffinities:
+  # -- Keep gateways off EKS Hybrid Nodes, which the load balancer can't reach, and one per node.
+  # Merged with `affinity`: the hybrid exclusion is added to each of your required node terms.
+  enabled: true
+
+# -- Pod affinity, merged with `defaultAffinities`.
+affinity: {}
+
+# -- Node selector, for example to pick the nodes a `DaemonSet` runs on.
+nodeSelector: {}
+
+# -- Tolerations.
+tolerations:
+  - operator: Exists
+    effect: NoSchedule
+
+# -- Priority class. Webhooks depend on the gateway, so consider `system-cluster-critical`.
+priorityClassName: "system-cluster-critical"
+
+# -- Update strategy.
+# @default -- `RollingUpdate` replacing one gateway at a time
+updateStrategy: {}
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget. `Deployment` only.
+  enabled: true
+  # -- Gateways that may be down at once.
+  maxUnavailable: 1
+
+# -- Container security context. The gateway sets sysctls and needs `privileged`.
+securityContext:
+  privileged: true
+
+# -- Pod security context.
+podSecurityContext: {}
+
+# -- Container resources.
+resources: {}
+
+# -- Time allowed to remove tunnel rules on shutdown.
+terminationGracePeriodSeconds: 30
+
+# -- Pod annotations.
+podAnnotations: {}
+
+# -- Extra pod labels.
+podLabels: {}

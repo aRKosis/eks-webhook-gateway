@@ -1,0 +1,60 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.versionBadge" . }}{{ template "chart.typeBadge" . }}{{ template "chart.appVersionBadge" . }}
+
+{{ template "chart.description" . }}
+
+Based on the design by Jean-Francois Nadeau; see the project's [CREDITS.md](../../CREDITS.md).
+
+## Install
+
+```sh
+helm install eks-webhook-gateway oci://ghcr.io/arkosis/charts/eks-webhook-gateway \
+  --version {{ template "chart.version" . }} \
+  --namespace eks-webhook-gateway --create-namespace \
+  --set 'podCIDRs={10.35.0.0/16}'
+```
+
+Then register the gateways with your Gateway Load Balancer through a `TargetGroupBinding`:
+[docs/targetgroupbinding.md](../../docs/targetgroupbinding.md).
+
+## Choosing `kind`
+
+- `Deployment` runs `replicas` gateways, one per node while `defaultAffinities` is on.
+- `DaemonSet` runs one gateway on every node that `nodeSelector` and `affinity` allow.
+
+Gateways use the host network, so at most one fits on a node either way.
+
+## Configuring gwlbtun
+
+`gwlbtun.config` becomes gwlbtun's configuration file, mounted from a ConfigMap. Its keys and
+defaults follow the `OPTIONS` table in [`GwlbtunConfig.cpp`](https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler/blob/fe06d56a4fef40899aa5351f71559a46d52bbb8a/GwlbtunConfig.cpp)
+at the commit the image is built from. An option left unset keeps gwlbtun's default.
+
+The gateway owns some options, so neither the chart nor the gateway accepts them:
+
+- `cmdnew` and `cmddel`: they run commands as root, and the gateway sets its own hook.
+- `interface`: the gateway receives GENEVE on all interfaces.
+- `port`: set by `ports.health`.
+- `config`, `show-config` and `help`: command-line only.
+
+## Ports
+
+| Value | Protocol | Default | Use |
+|---|---|---|---|
+| `ports.tunnel` | UDP | 6081 | GENEVE from the load balancer. Fixed by gwlbtun and the load balancer. |
+| `ports.health` | TCP | 6081 | gwlbtun's health check. Must match the target group's health check port. |
+
+Both are on the container and the Service. A `TargetGroupBinding` references the tunnel port.
+
+## The Service
+
+A `ClusterIP` Service, for a `TargetGroupBinding` to reference. The binding registers the
+Service's endpoints, which are node IPs because the gateway uses the host network, so no
+load balancer type or node ports are needed.
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}
+
+{{ template "helm-docs.versionFooter" . }}

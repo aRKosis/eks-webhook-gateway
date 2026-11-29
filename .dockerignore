@@ -1,0 +1,7 @@
+.git
+bin
+dev
+docs
+test
+!test/webhook
+.github

@@ -1,0 +1,5 @@
+The gateway runs as {{ .Values.kind }} {{ include "ewg.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+Register it with your Gateway Load Balancer's target group through a TargetGroupBinding
+that references Service {{ include "ewg.fullname" . }}, port 6081:
+https://github.com/aRKosis/eks-webhook-gateway/blob/main/docs/targetgroupbinding.md
