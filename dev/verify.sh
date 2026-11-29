@@ -21,7 +21,7 @@ check() {
     printf '  \033[32mPASS\033[0m  %s\n' "$desc"
   else
     printf '  \033[31mFAIL\033[0m  %s\n' "$desc"
-    sed 's/^/        /' <<<"$out" | head -4
+    head -4 <<<"$out" | sed 's/^/        /'
     failures=$((failures + 1))
   fi
 }

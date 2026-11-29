@@ -1,10 +1,13 @@
 IMAGE   ?= eks-webhook-gateway
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 HELM_DOCS = go run github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
+GOLANGCI_LINT = go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 # and in golangci-lint.yml
+GOVULNCHECK = go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
+ACTIONLINT  = go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 CHART     = charts/eks-webhook-gateway
 ARCHES    = amd64 arm64
 
-.PHONY: all fmt vet test test-integration build image image-debug clean chart-docs chart-test check-version dist dev-up dev-down dev-verify dev-webhooks dev-gateway dev-route
+.PHONY: all fmt vet lint lint-go lint-scripts vuln test test-integration build image image-debug clean chart-docs chart-test check-version dist dev-up dev-down dev-verify dev-webhooks dev-gateway dev-route
 
 all: fmt vet test build
 
@@ -13,6 +16,21 @@ fmt:
 
 vet:
 	go vet ./...
+
+# Needs shellcheck, and the network the first time.
+lint: lint-go lint-scripts
+
+# Settings in .golangci.yml.
+lint-go:
+	$(GOLANGCI_LINT) run
+
+lint-scripts:
+	$(ACTIONLINT)
+	shellcheck -x -P SCRIPTDIR $(filter-out dev/env.sh,$(wildcard dev/*.sh)) dev/addons/*.sh charts/test.sh
+
+# Known vulnerabilities in code the binaries can reach.
+vuln:
+	$(GOVULNCHECK) ./...
 
 test:
 	go test -race -count=1 ./...

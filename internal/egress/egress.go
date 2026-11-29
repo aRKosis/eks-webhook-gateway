@@ -51,12 +51,12 @@ func (f *Forwarder) Run(ctx context.Context) error {
 	var err error
 	select {
 	case <-ctx.Done():
-		defer func() { <-errc }()
+		defer func() { <-errc }() //nolint:errcheck // the other loop's error, caused by the Close below
 	case err = <-errc:
 	}
 	f.tun.Close()
 	f.conn.Close()
-	<-errc
+	<-errc //nolint:errcheck // as above
 	f.log.Info("egress stopped",
 		"sent", f.Stats.Sent.Load(), "received", f.Stats.Received.Load(),
 		"not_ipv4", f.Stats.NotIPv4.Load(), "unknown_source", f.Stats.UnknownSource.Load(),
@@ -76,7 +76,7 @@ func (f *Forwarder) outbound() error {
 			f.Stats.NotIPv4.Add(1)
 			continue
 		}
-		target := f.targets[hash%uint32(len(f.targets))]
+		target := f.targets[hash%uint32(len(f.targets))] //nolint:gosec // a handful of targets
 		pkt := geneve.Encode(geneve.Header{EndpointID: f.endpointID, FlowCookie: hash}, buf[:n])
 		if _, err := f.conn.WriteTo(pkt, net.UDPAddrFromAddrPort(netip.AddrPortFrom(target, geneve.Port))); err != nil {
 			f.Stats.Errors.Add(1)

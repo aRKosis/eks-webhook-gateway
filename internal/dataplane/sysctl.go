@@ -17,12 +17,12 @@ type sysctl interface {
 type procSys struct{}
 
 func (procSys) Get(name string) (string, error) {
-	b, err := os.ReadFile("/proc/sys/" + name)
+	b, err := os.ReadFile("/proc/sys/" + name) //nolint:gosec // names are fixed or built from validated interface names
 	return string(b), err
 }
 
 func (procSys) Set(name, value string) error {
-	return os.WriteFile("/proc/sys/"+name, []byte(value), 0o644)
+	return os.WriteFile("/proc/sys/"+name, []byte(value), 0o644) //nolint:gosec // as Get; sysctl files already exist, so the mode is unused
 }
 
 func rpFilter(iface string) string { return "net/ipv4/conf/" + iface + "/rp_filter" }

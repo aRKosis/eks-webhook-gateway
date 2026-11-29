@@ -53,7 +53,7 @@ const (
 // newHandler serves the webhook endpoints. name identifies this server in responses.
 func newHandler(name string) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	mux.HandleFunc("/mutate", admit(name, mutate))
 	mux.HandleFunc("/validate", admit(name, validate))
 	return mux
