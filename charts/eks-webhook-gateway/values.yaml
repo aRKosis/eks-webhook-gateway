@@ -10,7 +10,7 @@ podCIDRs: []
 # -- Private routing table for the gateway's own replies to the load balancer. The node's main table is never touched.
 routeTable: 100
 
-# -- Mark on tunnel connections and their replies, decimal or hex. Must not collide with Cilium's marks (0xf00).
+# -- Mark on tunnel connections and their replies, decimal or hex. Must not collide with the CNI's marks (Cilium uses 0xf00).
 fwmark: "0x40"
 
 ports:

@@ -2,7 +2,7 @@
 
 ![Version: 0.1.0-alpha.1](https://img.shields.io/badge/Version-0.1.0--alpha.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0-alpha.1](https://img.shields.io/badge/AppVersion-0.1.0--alpha.1-informational?style=flat-square)
 
-Lets the EKS control plane reach admission webhooks on a Cilium overlay, through an AWS Gateway Load Balancer.
+Lets the EKS control plane reach admission webhooks on a BYOCNI overlay, through an AWS Gateway Load Balancer.
 
 Based on the design by Jean-Francois Nadeau; see the project's [CREDITS.md](../../CREDITS.md).
 
@@ -60,7 +60,7 @@ load balancer type or node ports are needed.
 | affinity | object | `{}` | Pod affinity, merged with `defaultAffinities`. |
 | defaultAffinities.enabled | bool | `true` | Keep gateways off EKS Hybrid Nodes, which the load balancer can't reach, and one per node. Merged with `affinity`: the hybrid exclusion is added to each of your required node terms. |
 | fullnameOverride | string | `""` | Override the full resource name. |
-| fwmark | string | `"0x40"` | Mark on tunnel connections and their replies, decimal or hex. Must not collide with Cilium's marks (0xf00). |
+| fwmark | string | `"0x40"` | Mark on tunnel connections and their replies, decimal or hex. Must not collide with the CNI's marks (Cilium uses 0xf00). |
 | gwlbtun.config.busypoll | int | `0` | Busy-poll time per receive, in microseconds; `0` turns it off (`busyPollUsec`). |
 | gwlbtun.config.idle | int | `350` | Idle timeout for TCP flows, in seconds (`tcpCacheTimeout`). Keep it equal to the load balancer's TCP idle timeout. |
 | gwlbtun.config.json | bool | `false` | Report health check details as JSON (`jsonHealth`). |

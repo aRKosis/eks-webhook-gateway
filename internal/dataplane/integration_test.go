@@ -68,7 +68,7 @@ func newNS(t *testing.T) (netns.NsHandle, *netlink.Handle) {
 	h, err := netlink.NewHandleAt(ns)
 	must(t, err)
 	t.Cleanup(func() { h.Close(); ns.Close() })
-	// Cilium leaves "all" at 0 on its nodes; the gateway relies on that but never sets it.
+	// CNIs such as Cilium leave "all" at 0; the gateway relies on that but never sets it.
 	in(t, ns, func() { must(t, os.WriteFile("/proc/sys/"+rpFilter("all"), []byte("0"), 0o644)) })
 	return ns, h
 }

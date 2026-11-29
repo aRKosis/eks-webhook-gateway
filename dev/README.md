@@ -1,7 +1,7 @@
 # Local EKS-like cluster
 
-Reproduces the EKS + Cilium overlay webhook problem on one Linux machine, with no AWS account,
-and fixes it with the gateway.
+Reproduces the EKS BYOCNI overlay webhook problem on one Linux machine, with no AWS account,
+and fixes it with the gateway. Cilium is the CNI here.
 
 ```sh
 make dev-up       # 3-5 minutes the first time
@@ -35,7 +35,7 @@ The cluster is `ewg` (context `kind-ewg`) on its own docker network, `ewg-vpc`.
 | VPC drops packets from addresses it doesn't know | strict reverse-path filtering on the control-plane node, so replies must return through the tunnel |
 | EC2 nodes | two workers labelled `eks.amazonaws.com/compute-type=ec2` |
 | Hybrid node | one worker labelled `eks.amazonaws.com/compute-type=hybrid` |
-| Cilium overlay | Cilium with VXLAN and kube-proxy replacement, pods in `10.35.0.0/16` |
+| CNI overlay | Cilium with VXLAN and kube-proxy replacement, pods in `10.35.0.0/16` |
 | Gateway Load Balancer | the `egress` pod on the control-plane node's host network |
 | GWLB target | the gateway, installed with the Helm chart on the first EC2 worker, labelled `ewg.dev/gateway=true` |
 | `TargetGroupBinding` | not exercised; `egress` is given the gateway node's IP directly |

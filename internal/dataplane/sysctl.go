@@ -30,7 +30,7 @@ func rpFilter(iface string) string { return "net/ipv4/conf/" + iface + "/rp_filt
 // applySysctls turns off reverse-path filtering on the tunnel's ingress interface only.
 // gwi-<X> receives packets with VPC sources and has no address, which fails even loose
 // filtering; gwo-<X> only transmits, so filtering never applies to it. The kernel uses the
-// higher of "all" and the interface, so "all" must already be 0 (Cilium leaves it there).
+// higher of "all" and the interface, so "all" must already be 0 (the CNI must leave it there).
 // It is node-wide, so the gateway checks it instead of changing it.
 func applySysctls(s sysctl, tun hookargs.Args) error {
 	all, err := s.Get(rpFilter("all"))
