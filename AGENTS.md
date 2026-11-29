@@ -45,6 +45,10 @@ Write the failing test first, then the code.
   the dev cluster it is `dev/route.sh`. The gateway's only routing is a private table for its
   own marked replies.
 - Configuration comes from `EWG_*` environment variables in `internal/config`.
+- gwlbtun's own options live in its configuration file, the chart's `gwlbtun.config`, which
+  follows the `OPTIONS` table in `GwlbtunConfig.cpp` at the pinned gwlbtun commit. The gateway
+  owns `cmdnew`, `cmddel` and `interface`; never let a user value reach them. The health port
+  is `ports.health`. When bumping gwlbtun, recheck that table.
 - Log with `log/slog` to stderr. gwlbtun hides hook output unless the hook fails, so the hook
   must report its own errors clearly.
 - IPv4 only for now.

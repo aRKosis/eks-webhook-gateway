@@ -61,3 +61,14 @@ required node terms are OR-ed, so the hybrid exclusion joins every term.
 {{- toYaml . }}
 {{- end }}
 {{- end }}
+
+{{/* gwlbtun's configuration file: the set options and the health port, never the hooks. */}}
+{{- define "ewg.gwlbtunConfig" -}}
+{{- $out := dict "port" (toString .Values.ports.health) }}
+{{- range $key, $value := omit .Values.gwlbtun.config "cmdnew" "cmddel" "interface" "port" }}
+{{- if not (or (kindIs "invalid" $value) (and (kindIs "string" $value) (eq $value "")) (and (kindIs "slice" $value) (empty $value))) }}
+{{- $_ := set $out $key $value }}
+{{- end }}
+{{- end }}
+{{- toYaml $out }}
+{{- end }}

@@ -64,6 +64,12 @@ The gateway does not manage the GWLB target group. A `TargetGroupBinding` does; 
 | `EWG_ROUTE_TABLE` | no | routing table for replies (default `100`) |
 | `EWG_FWMARK` | no | mark on tunnel connections and their replies, decimal or hex (default `0x40`) |
 
+gwlbtun itself is configured by a file the gateway requires at `/etc/gwlbtun/gwlbtun.yaml`,
+which the Helm chart mounts from a ConfigMap (`gwlbtun.config` in its values). The gateway
+refuses to start without it. Before gwlbtun reads the file it removes the options the gateway
+owns (`cmdnew`, `cmddel`, `interface`) and the command-line-only ones, then passes its own
+hook on the command line, which gwlbtun lets override the file.
+
 The dev-only `egress` command stands in for the GWLB on a local cluster. It exchanges GENEVE
 with the gateways for whatever is routed into its TUN device. It adds no routes itself;
 `dev/route.sh` does that. It reads:

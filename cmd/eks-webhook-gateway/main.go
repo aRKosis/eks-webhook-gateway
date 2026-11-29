@@ -46,7 +46,7 @@ func runIngress(ctx context.Context, getenv func(string) string, stdout, stderr 
 	if err != nil {
 		return 1, err
 	}
-	return ingress.Run(ctx, getenv, self, exec.Command, stdout, stderr)
+	return ingress.Run(ctx, getenv, self, ingress.ConfigPath, exec.Command, stdout, stderr)
 }
 
 func run(ctx context.Context, args []string, getenv func(string) string, dp dataplane.Dataplane, eg egressFunc, ing ingressFunc, stdout, stderr io.Writer) int {

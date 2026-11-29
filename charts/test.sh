@@ -53,6 +53,27 @@ has "service account" '^kind: ServiceAccount'
 has "named service account" 'serviceAccountName: existing' --set serviceAccount.create=false --set serviceAccount.name=existing
 lacks "no service account when not created" '^kind: ServiceAccount' --set serviceAccount.create=false
 has "pod CIDRs joined" 'value: "10.35.0.0/16,10.36.0.0/16"' --set 'podCIDRs={10.35.0.0/16,10.36.0.0/16}'
+has "ConfigMap with gwlbtun's configuration" '^  gwlbtun.yaml: \|'
+has "default health port in the configuration" '^    port: "6081"$'
+lacks "unset gwlbtun options left out" '^    (logging|udpthreads|udpaffinity|tunthreads|tunaffinity|reserve):'
+lacks "no options the gateway manages" '^    (cmdnew|cmddel|interface|config|debug):'
+has "false and zero options kept" '^    json: false$'
+has "gwlbtun option set" '^    timeout: 300$' --set gwlbtun.config.timeout=300
+has "gwlbtun list option set" '^    - 1,2,3,4,5,6$' --set-json 'gwlbtun.config.reserve=["1,2,3,4,5,6"]'
+has "configuration mounted where the gateway reads it" 'mountPath: /etc/gwlbtun,'
+has "pods restart when the configuration changes" 'checksum/gwlbtun-config: [0-9a-f]{64}'
+has "tunnel container port is UDP 6081" 'name: tunnel, containerPort: 6081, protocol: UDP'
+has "health container port is TCP 6081 by default" 'name: health, containerPort: 6081, protocol: TCP'
+has "Service tunnel port is UDP" 'name: tunnel, port: 6081, targetPort: tunnel, protocol: UDP'
+has "Service health port is TCP" 'name: health, port: 6081, targetPort: health, protocol: TCP'
+has "health port moves the container port" 'name: health, containerPort: 8080, protocol: TCP' --set ports.health=8080
+has "health port moves the Service port" 'name: health, port: 8080, targetPort: health, protocol: TCP' --set ports.health=8080
+svc() { local d=$1 p=$2; shift 2; has "$d" "$p" --show-only templates/service.yaml "$@"; }
+svcno() { local d=$1 p=$2; shift 2; lacks "$d" "$p" --show-only templates/service.yaml "$@"; }
+svc "Service is ClusterIP" '^  type: ClusterIP$'
+svcno "no load balancer settings" 'loadBalancerClass|allocateLoadBalancerNodePorts|healthcheck'
+svc "user annotations kept" 'example.com/team: net' --set-string service.annotations.example\\.com/team=net
+has "health port reaches gwlbtun" '^    port: "8080"$' --set ports.health=8080
 has "image tag defaults to appVersion" 'image: "eks-webhook-gateway:0.1.0"'
 
 echo "schema"
@@ -62,6 +83,19 @@ rejects "bad CIDR" --set 'podCIDRs={10.35.0.0}'
 rejects "zero fwmark" --set fwmark=0x0
 rejects "reserved route table" --set routeTable=254
 rejects "unknown value" --set replica=3
+rejects "gwlbtun cmdnew" --set gwlbtun.config.cmdnew=/bin/evil
+rejects "gwlbtun cmddel" --set gwlbtun.config.cmddel=/bin/evil
+rejects "gwlbtun interface" --set 'gwlbtun.config.interface={ens5}'
+rejects "gwlbtun config file" --set gwlbtun.config.config=/etc/other.yaml
+rejects "gwlbtun command-line-only option" --set gwlbtun.config.help=true
+rejects "gwlbtun debug shorthand" --set gwlbtun.config.debug=true
+rejects "unknown gwlbtun option" --set gwlbtun.config.threads=4
+rejects "Service type" --set service.type=LoadBalancer
+rejects "load balancer class" --set service.loadBalancerClass=kubernetes.io/unmanaged
+rejects "tunnel port other than 6081" --set ports.tunnel=7000
+rejects "health port 0" --set ports.health=0
+rejects "health port out of range" --set ports.health=70000
+rejects "gwlbtun port set directly" --set gwlbtun.config.port=6081
 rejects "old podAntiAffinity key" --set podAntiAffinity.type=hard
 
 ((failures == 0)) || { echo "$failures check(s) failed"; exit 1; }
