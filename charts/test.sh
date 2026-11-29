@@ -74,7 +74,9 @@ svc "Service is ClusterIP" '^  type: ClusterIP$'
 svcno "no load balancer settings" 'loadBalancerClass|allocateLoadBalancerNodePorts|healthcheck'
 svc "user annotations kept" 'example.com/team: net' --set-string service.annotations.example\\.com/team=net
 has "health port reaches gwlbtun" '^    port: "8080"$' --set ports.health=8080
-has "image tag defaults to appVersion" 'image: "eks-webhook-gateway:0.1.0"'
+has "published image by default" 'image: "ghcr.io/arkosis/eks-webhook-gateway:0.1.0-alpha.1"$'
+has "own registry" 'image: "registry.example.com/arkosis/eks-webhook-gateway:0.1.0-alpha.1"$' --set image.registry=registry.example.com
+has "no registry for a local image" 'image: "eks-webhook-gateway:dev"$' --set image.registry= --set image.repository=eks-webhook-gateway --set image.tag=dev
 
 echo "schema"
 rejects "missing podCIDRs" --set 'podCIDRs=null'
@@ -90,6 +92,8 @@ rejects "gwlbtun config file" --set gwlbtun.config.config=/etc/other.yaml
 rejects "gwlbtun command-line-only option" --set gwlbtun.config.help=true
 rejects "gwlbtun debug shorthand" --set gwlbtun.config.debug=true
 rejects "unknown gwlbtun option" --set gwlbtun.config.threads=4
+rejects "registry with a scheme" --set image.registry=https://ghcr.io
+rejects "repository with a tag" --set image.repository=arkosis/eks-webhook-gateway:latest
 rejects "Service type" --set service.type=LoadBalancer
 rejects "load balancer class" --set service.loadBalancerClass=kubernetes.io/unmanaged
 rejects "tunnel port other than 6081" --set ports.tunnel=7000

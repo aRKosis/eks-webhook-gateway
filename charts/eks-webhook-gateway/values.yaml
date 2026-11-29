@@ -60,8 +60,10 @@ gwlbtun:
     reserve: []
 
 image:
-  # -- Image repository. No image is published yet; build it with `make image`.
-  repository: eks-webhook-gateway
+  # -- Image registry. Leave empty for an image already on the nodes.
+  registry: ghcr.io
+  # -- Image repository.
+  repository: arkosis/eks-webhook-gateway
   # -- Image tag.
   # @default -- the chart's `appVersion`
   tag: ""

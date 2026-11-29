@@ -71,9 +71,16 @@
         "repository"
       ],
       "properties": {
+        "registry": {
+          "type": "string",
+          "pattern": "^([a-z0-9.-]+(:[0-9]+)?)?$",
+          "$comment": "host[:port], no scheme; empty for a local image"
+        },
         "repository": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^[a-z0-9._/-]+$",
+          "$comment": "no tag or digest"
         },
         "tag": {
           "type": "string"

@@ -106,8 +106,10 @@ with the gateways for whatever is routed into its TUN device. It adds no routes 
 - **The gateway never changes how the node or the VPC routes.** Its one rule and one route live
   in a private table that only its own marked replies use. Routing traffic to the gateway is
   the VPC's job on AWS and `dev/route.sh`'s in the dev cluster.
-- **gwlbtun is built from a pinned commit** into a Debian-slim image. It needs `/bin/sh` to run
-  hooks, which rules out shell-less base images.
+- **The image is built from scratch.** It holds the two programs, gwlbtun's shared libraries,
+  their licenses, and `dash` as `/bin/sh`, which gwlbtun needs to run its hooks. dash is a plain
+  shell with no built-in tools. gwlbtun is built from a pinned commit, and the build checks
+  both programs start from the finished image's files alone.
 
 ## Open questions
 

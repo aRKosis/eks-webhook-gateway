@@ -1,8 +1,10 @@
 IMAGE   ?= eks-webhook-gateway
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 HELM_DOCS = go run github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
+CHART     = charts/eks-webhook-gateway
+ARCHES    = amd64 arm64
 
-.PHONY: all fmt vet test test-integration build image image-debug clean chart-docs chart-test dev-up dev-down dev-verify dev-webhooks dev-gateway dev-route
+.PHONY: all fmt vet test test-integration build image image-debug clean chart-docs chart-test check-version dist dev-up dev-down dev-verify dev-webhooks dev-gateway dev-route
 
 all: fmt vet test build
 
@@ -31,7 +33,27 @@ image-debug:
 	docker build --build-arg VERSION=$(VERSION) --target debug -t $(IMAGE):$(VERSION)-debug .
 
 clean:
-	rm -rf bin/
+	rm -rf bin/ dist/
+
+# A release tag must be v<chart version>, and the chart's appVersion must equal its version.
+check-version:
+	@v=$$(sed -n 's/^version: *//p' $(CHART)/Chart.yaml); \
+	a=$$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$$/\1/p' $(CHART)/Chart.yaml); \
+	test "$(TAG)" = "v$$v" && test "$$v" = "$$a" || \
+	{ echo "tag '$(TAG)' must be v$$v, and appVersion ($$a) must equal version ($$v)"; exit 1; }
+
+# Release files in dist/: a tarball per platform, the packaged chart, and checksums.
+dist:
+	mkdir -p dist
+	for arch in $(ARCHES); do \
+		name=eks-webhook-gateway_$(VERSION)_linux_$$arch; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" \
+			-o bin/$$arch/eks-webhook-gateway ./cmd/eks-webhook-gateway || exit 1; \
+		tar -czf dist/$$name.tar.gz --transform "s|^|$$name/|" \
+			-C bin/$$arch eks-webhook-gateway -C $(CURDIR) LICENSE CREDITS.md README.md || exit 1; \
+	done
+	helm package $(CHART) -d dist >/dev/null
+	cd dist && sha256sum eks-webhook-gateway_$(VERSION)_linux_*.tar.gz eks-webhook-gateway-$(VERSION).tgz > checksums.txt
 
 # Regenerate charts/*/README.md from values.yaml comments.
 chart-docs:

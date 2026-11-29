@@ -72,3 +72,7 @@ required node terms are OR-ed, so the hybrid exclusion joins every term.
 {{- end }}
 {{- toYaml $out }}
 {{- end }}
+
+{{- define "ewg.image" -}}
+{{- with .Values.image.registry }}{{ . }}/{{ end }}{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+{{- end }}

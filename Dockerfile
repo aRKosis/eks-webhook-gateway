@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
 # eks-webhook-gateway plus gwlbtun (MIT-0), built from a pinned commit.
+# The final image is built from scratch and holds only what the two programs need at run time.
 
 ARG GO_VERSION=1.27
 ARG DEBIAN_RELEASE=trixie
 # Bump together; the build fails if the tag no longer points at the commit.
+ARG GWLBTUN_URL=https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler.git
 ARG GWLBTUN_REF=v3.3
 ARG GWLBTUN_COMMIT=fe06d56a4fef40899aa5351f71559a46d52bbb8a
 
@@ -14,7 +16,7 @@ RUN apt-get update \
 ARG GWLBTUN_REF
 ARG GWLBTUN_COMMIT
 RUN git clone --depth 1 --branch "${GWLBTUN_REF}" \
-      https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler.git /src \
+      "${GWLBTUN_URL}" /src \
  && test "$(git -C /src rev-parse HEAD)" = "${GWLBTUN_COMMIT}"
 WORKDIR /src
 RUN cmake -DCMAKE_BUILD_TYPE=Release . && make -j"$(nproc)" \
@@ -25,31 +27,51 @@ RUN cmake -DCMAKE_BUILD_TYPE=Release . && make -j"$(nproc)" \
  && cp third_party/json/LICENSE.MIT /out/doc/nlohmann-json-LICENSE.MIT \
  && cp third_party/libyaml/License /out/doc/libyaml-License
 
-FROM golang:${GO_VERSION}-${DEBIAN_RELEASE} AS build
+# Go cross-compiles, so only gwlbtun is built under emulation for other platforms.
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-${DEBIAN_RELEASE} AS build
 WORKDIR /src
 COPY go.* ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+      go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
       -o /out/eks-webhook-gateway ./cmd/eks-webhook-gateway
 
-# gwlbtun needs libstdc++, and /bin/sh to run its hooks.
-FROM debian:${DEBIAN_RELEASE}-slim AS runtime
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libstdc++6 \
- && rm -rf /var/lib/apt/lists/*
-COPY --from=gwlbtun /out/gwlbtun /usr/local/bin/gwlbtun
-COPY --from=gwlbtun /out/doc/ /usr/share/doc/gwlbtun/
-COPY --from=build /out/eks-webhook-gateway /usr/local/bin/eks-webhook-gateway
-COPY CREDITS.md LICENSE /usr/share/doc/eks-webhook-gateway/
+# Gather the final image's files in /rootfs, then prove both programs start from it alone.
+FROM gwlbtun AS rootfs
+COPY --from=build /out/eks-webhook-gateway /rootfs/usr/local/bin/eks-webhook-gateway
+COPY CREDITS.md LICENSE /rootfs/usr/share/doc/eks-webhook-gateway/
+RUN set -eu; r=/rootfs; \
+    install -D -m 0755 /out/gwlbtun "$r/usr/local/bin/gwlbtun"; \
+    install -d "$r/usr/share/doc/gwlbtun" && cp /out/doc/* "$r/usr/share/doc/gwlbtun/"; \
+    # gwlbtun runs its hooks with /bin/sh. dash is a plain POSIX shell with no built-in tools.
+    install -D -m 0755 /bin/dash "$r/bin/sh"; \
+    # Shared libraries of both, as the loader resolves them on this platform.
+    for lib in $(for f in /out/gwlbtun /bin/dash; do ldd "$f"; done | grep -o '/[^ ]*' | sort -u); do \
+      cp --parents -L "$lib" "$r"; \
+    done; \
+    for pkg in libc6 libstdc++6 libgcc-s1 dash; do \
+      install -D -m 0644 "/usr/share/doc/$pkg/copyright" "$r/usr/share/doc/$pkg/copyright"; \
+    done; \
+    install -d -m 1777 "$r/tmp"; \
+    chroot "$r" /bin/sh -c 'ulimit -S -n 1024 && /usr/local/bin/eks-webhook-gateway version' >/dev/null; \
+    chroot "$r" /usr/local/bin/gwlbtun --show-config >/dev/null
+
+FROM scratch AS runtime
+COPY --from=rootfs /rootfs/ /
 EXPOSE 6081/udp 6081/tcp
 ENTRYPOINT ["/usr/local/bin/eks-webhook-gateway"]
 
-# Troubleshooting image: docker build --target debug
-FROM runtime AS debug
+# Troubleshooting image with networking tools: docker build --target debug
+FROM debian:${DEBIAN_RELEASE}-slim AS debug
 RUN apt-get update \
- && apt-get install -y --no-install-recommends iproute2 nftables tcpdump procps curl \
+ && apt-get install -y --no-install-recommends libstdc++6 iproute2 nftables tcpdump procps curl \
  && rm -rf /var/lib/apt/lists/*
+COPY --from=rootfs /rootfs/usr/local/bin/ /usr/local/bin/
+COPY --from=rootfs /rootfs/usr/share/doc/gwlbtun/ /usr/share/doc/gwlbtun/
+COPY --from=rootfs /rootfs/usr/share/doc/eks-webhook-gateway/ /usr/share/doc/eks-webhook-gateway/
+ENTRYPOINT ["/usr/local/bin/eks-webhook-gateway"]
 
 FROM runtime

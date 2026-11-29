@@ -1,6 +1,6 @@
 # eks-webhook-gateway
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0](https://img.shields.io/badge/AppVersion-0.1.0-informational?style=flat-square)
+![Version: 0.1.0-alpha.1](https://img.shields.io/badge/Version-0.1.0--alpha.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0-alpha.1](https://img.shields.io/badge/AppVersion-0.1.0--alpha.1-informational?style=flat-square)
 
 Lets the EKS control plane reach admission webhooks on a Cilium overlay, through an AWS Gateway Load Balancer.
 
@@ -9,7 +9,8 @@ Based on the design by Jean-Francois Nadeau; see the project's [CREDITS.md](../.
 ## Install
 
 ```sh
-helm install eks-webhook-gateway charts/eks-webhook-gateway \
+helm install eks-webhook-gateway oci://ghcr.io/arkosis/charts/eks-webhook-gateway \
+  --version 0.1.0-alpha.1 \
   --namespace eks-webhook-gateway --create-namespace \
   --set 'podCIDRs={10.35.0.0/16}'
 ```
@@ -74,7 +75,8 @@ load balancer type or node ports are needed.
 | gwlbtun.config.udpaffinity | string | `nearest`: each thread pinned near its receive queue | CPUs for the UDP receiver threads, for example `1-2,4`; takes precedence over `udpthreads` (`udpPlan`). |
 | gwlbtun.config.udpthreads | int | one per network receive queue | Number of UDP receiver threads (`udpPlan`). |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
-| image.repository | string | `"eks-webhook-gateway"` | Image repository. No image is published yet; build it with `make image`. |
+| image.registry | string | `"ghcr.io"` | Image registry. Leave empty for an image already on the nodes. |
+| image.repository | string | `"arkosis/eks-webhook-gateway"` | Image repository. |
 | image.tag | string | the chart's `appVersion` | Image tag. |
 | imagePullSecrets | list | `[]` | Secrets for pulling the image. |
 | kind | string | `"Deployment"` | Workload type: `Deployment` (a fixed number of gateways) or `DaemonSet` (one per matching node). |

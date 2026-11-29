@@ -30,6 +30,8 @@ Write the failing test first, then the code.
   network or AWS. Put side effects behind a small interface and fake it by hand in the test.
 - Code that touches the kernel is tested in a network namespace the test creates and throws
   away, never the host's.
+- CI (`.github/workflows`) pins every action to a commit and gives each job only the
+  permissions it needs. Pull requests run only `make all`. Keep it that way.
 - `make chart-test` lints and tests the Helm chart. After changing `values.yaml`, run
   `make chart-docs` to regenerate the chart's README, and keep `values.schema.json` in step.
 - `make dev-up && make dev-verify` checks the whole system on a local cluster

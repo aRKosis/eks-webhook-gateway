@@ -31,7 +31,7 @@ node IPs, with the tunnel port (6081/UDP) and the health port
 `eks-webhook-gateway` in namespace `eks-webhook-gateway`:
 
 ```sh
-helm install eks-webhook-gateway charts/eks-webhook-gateway \
+helm install eks-webhook-gateway oci://ghcr.io/arkosis/charts/eks-webhook-gateway --version <version> \
   --namespace eks-webhook-gateway --create-namespace \
   --set 'podCIDRs={10.35.0.0/16}'
 ```

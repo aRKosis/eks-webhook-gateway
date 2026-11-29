@@ -8,7 +8,7 @@ EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook chang
 > [*EKS: Cilium as the only CNI driver with simplified hybrid nodes and admission webhooks routing*](https://itnext.io/eks-cilium-as-the-only-cni-driver-with-simplified-hybrid-nodes-and-admission-webhooks-routing-1f351d11f9dd)
 > (ITNEXT, 2025). See [CREDITS.md](CREDITS.md).
 
-**Status: pre-alpha.** Traffic flows end to end in the local dev cluster ([dev/README.md](dev/README.md)); nothing has run on AWS yet. See [docs/roadmap.md](docs/roadmap.md).
+**Status: alpha.** Traffic flows end to end in the local dev cluster ([dev/README.md](dev/README.md)); nothing has run on AWS yet. See [docs/roadmap.md](docs/roadmap.md).
 
 ## How it works (short version)
 
@@ -53,6 +53,8 @@ make dev-up       # local EKS-like cluster (dev/README.md)
 make dev-verify
 make chart-test   # lint and test the Helm chart
 ```
+
+Releases are published to GitHub and `ghcr.io`; see [docs/releasing.md](docs/releasing.md).
 
 Contributors and coding agents: read [CLAUDE.md](CLAUDE.md) first.
 

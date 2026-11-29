@@ -9,7 +9,8 @@ Based on the design by Jean-Francois Nadeau; see the project's [CREDITS.md](../.
 ## Install
 
 ```sh
-helm install eks-webhook-gateway charts/eks-webhook-gateway \
+helm install eks-webhook-gateway oci://ghcr.io/arkosis/charts/eks-webhook-gateway \
+  --version {{ template "chart.version" . }} \
   --namespace eks-webhook-gateway --create-namespace \
   --set 'podCIDRs={10.35.0.0/16}'
 ```
