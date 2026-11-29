@@ -27,8 +27,8 @@ Give each tunnel its own mark and routing table.
 
 ### 2. First run on AWS
 
-EKS with Cilium, a Gateway Load Balancer, and a `TargetGroupBinding` made by following
-[targetgroupbinding.md](targetgroupbinding.md).
+EKS with a BYOCNI overlay (Cilium first), a Gateway Load Balancer, and a `TargetGroupBinding`
+made by following [targetgroupbinding.md](targetgroupbinding.md).
 
 - Done when the control plane reaches a webhook on the pod network, and the guide is
   corrected for whatever the run turns up.
@@ -50,6 +50,12 @@ AWS side.
   through netlink instead of `/proc/sys`.
 - Metrics.
 - IPv6.
+
+### 6. Other CNIs
+
+Fill in the README's CNI table: Calico, Flannel, Canal, then Istio CNI and Multus.
+
+- Done for a CNI when the dev cluster passes `make dev-verify` with it.
 
 ## Later, maybe
 

@@ -8,8 +8,8 @@
 [![Release](https://img.shields.io/github/v/release/aRKosis/eks-webhook-gateway?include_prereleases&sort=semver)](https://github.com/aRKosis/eks-webhook-gateway/releases)
 [![License](https://img.shields.io/github/license/aRKosis/eks-webhook-gateway)](LICENSE)
 
-Make a **Cilium overlay (tunnel-mode) pod network reachable from the EKS control plane**, so
-admission webhooks (AWS Load Balancer Controller, cert-manager, Kyverno/OPA, ...) work on EC2 and
+Make an **overlay pod network reachable from the EKS control plane** on clusters that bring
+their own CNI (BYOCNI) in place of the Amazon VPC CNI, so admission webhooks (AWS Load Balancer Controller, cert-manager, Kyverno/OPA, ...) work on EC2 and
 EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook changes.
 
 > Based on the design by **Jean-Francois Nadeau**:
@@ -25,9 +25,34 @@ EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook chang
    target by its node IP (the pod runs on the host network).
 3. Inside the gateway pod, [gwlbtun](https://github.com/aws-samples/aws-gateway-load-balancer-tunnel-handler)
    decapsulates the packets onto `gwi-*` TUN devices. `eks-webhook-gateway` (Go) masquerades them into
-   the Cilium overlay, and uses policy routing to send replies back out `gwo-*` to the GWLB.
+   the CNI's overlay, and uses policy routing to send replies back out `gwo-*` to the GWLB.
 
 Full packet walk: [docs/architecture.md](docs/architecture.md).
+
+## CNI compatibility
+
+The gateway only needs the node to route into the pod network, so it should work with any
+overlay CNI. What every CNI must allow:
+
+- Its overlay must not use UDP 6081, where GWLB sends GENEVE. Use VXLAN or IP-in-IP.
+- Its firewall marks must not overlap the gateway's `fwmark` (default `0x40`).
+- It must leave `net.ipv4.conf.all.rp_filter` at 0.
+
+| CNI | Status | Known issues |
+|---|---|---|
+| Cilium | works in the dev cluster, not yet on AWS | GENEVE tunnels clash on 6081: use `tunnelProtocol=vxlan`. Untested with eBPF host routing, which can bypass nftables. |
+| Calico | untested | Its VXLAN or IP-in-IP overlay should fit. eBPF dataplane may bypass nftables, as with Cilium. |
+| Flannel | untested | VXLAN backend uses UDP 8472, no clash. |
+| Canal | untested | Flannel networking with Calico policy; expect the same as Flannel. |
+
+Planned to assess:
+
+- **Istio CNI.** A chained plugin, not an overlay; check its traffic redirection leaves
+  gateway-to-webhook traffic alone.
+- **Multus.** A meta-plugin; check the gateway reaches webhooks on the primary network when
+  pods have extra interfaces.
+
+Found an issue with a CNI? Open a GitHub issue and we'll add it here.
 
 ## What this repo aims to add to the original lab setup
 

@@ -5,7 +5,8 @@ in this project's terms.
 
 ## The problem
 
-With Cilium in tunnel mode, pod IPs come from a range the VPC doesn't know about. The EKS
+When EKS runs a CNI other than the Amazon VPC CNI in overlay mode, pod IPs come from a range
+the VPC doesn't know about. The EKS
 control plane lives in the VPC, so it can't reach a webhook at its pod IP. Every admission
 webhook on the pod network times out.
 
@@ -19,7 +20,7 @@ flowchart LR
     CP[EKS control plane] -->|route: pod CIDR| EP[GWLB endpoint]
     EP --> GWLB[Gateway Load Balancer]
     GWLB -->|GENEVE, UDP 6081| GW[gateway pod]
-    GW -->|Cilium VXLAN| WH[webhook pod]
+    GW -->|CNI overlay| WH[webhook pod]
 ```
 
 1. A VPC route sends the pod CIDR to a GWLB endpoint.
@@ -43,7 +44,7 @@ Two programs share one container:
 |---|---|
 | `ip_forward=1` | the node routes between the tunnel and the overlay |
 | `rp_filter=0` on `gwi-*` only | its packets have VPC source addresses, and an interface with no address fails even the loose check. `gwo-*` only transmits, so the check never applies to it |
-| checks `all.rp_filter` is 0, never sets it | the kernel applies the higher of `all` and the interface. Cilium leaves `all` at 0 |
+| checks `all.rp_filter` is 0, never sets it | the kernel applies the higher of `all` and the interface. The CNI must leave `all` at 0 |
 | nftables: connections from `gwi-*` get a connection mark | identifies their replies |
 | nftables: replies of marked connections get the packet mark | so they can be routed |
 | nftables: drop packets from `gwi-*` not bound for the pod CIDRs | the gateway is not an open router |
@@ -88,7 +89,8 @@ with the gateways for whatever is routed into its TUN device. It adds no routes 
 - A target group: GENEVE, port 6081, target type `ip`, health check on TCP 6081.
 - A GWLB endpoint per zone, and a route for the pod CIDR to it from the control plane's subnets.
 - Security groups that allow UDP and TCP 6081 from the GWLB to the nodes.
-- Cilium with `routingMode=tunnel` and `tunnelProtocol=vxlan`. GENEVE would clash on port 6081.
+- An overlay CNI that doesn't use UDP 6081, so not GENEVE. For Cilium: `routingMode=tunnel`
+  and `tunnelProtocol=vxlan`. See the CNI table in the [README](../README.md#cni-compatibility).
 - The AWS Load Balancer Controller and a `TargetGroupBinding` to register the gateways.
 - Gateway pods on EC2 nodes only, at least two, on different nodes.
 
@@ -101,7 +103,7 @@ with the gateways for whatever is routed into its TUN device. It adds no routes 
 - **A `TargetGroupBinding` owns target group membership,** not the gateway. The controller
   registers pod IPs, so the gateway runs on the host network, and the controller must too, or
   its own webhook is unreachable before the first gateway is registered.
-- **The gateway shares the node's network with Cilium.** Its rules sit in their own nftables
+- **The gateway shares the node's network with the CNI.** Its rules sit in their own nftables
   table and use one mark bit. Rules left by a crash are replaced on the next start.
 - **The gateway never changes how the node or the VPC routes.** Its one rule and one route live
   in a private table that only its own marked replies use. Routing traffic to the gateway is
@@ -117,5 +119,5 @@ with the gateways for whatever is routed into its TUN device. It adds no routes 
 - Can the pod run without `privileged`? It needs `/dev/net/tun`, which the runtime only gives
   privileged pods, and a writable `/proc/sys`. A device plugin and setting `rp_filter` through
   netlink would cover both.
-- Does it work when Cilium uses eBPF host routing, which can bypass nftables? The dev cluster
-  uses legacy host routing.
+- Does it work with eBPF dataplanes (Cilium host routing, Calico eBPF), which can bypass
+  nftables? The dev cluster uses Cilium with legacy host routing.

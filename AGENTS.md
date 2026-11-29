@@ -1,7 +1,7 @@
 # Working in this repo
 
-eks-webhook-gateway lets the EKS control plane reach admission webhooks on a Cilium overlay
-network, by routing through an AWS Gateway Load Balancer. It is a Go implementation of a design
+eks-webhook-gateway lets the EKS control plane reach admission webhooks on the overlay network
+of any BYOCNI cluster, by routing through an AWS Gateway Load Balancer. It is a Go implementation of a design
 by Jean-Francois Nadeau. Read [docs/architecture.md](docs/architecture.md) for how it works and
 [docs/roadmap.md](docs/roadmap.md) for what comes next.
 
@@ -63,9 +63,10 @@ Write the failing test first, then the code.
 - The gateway must start without any admission webhook, since it is what makes them reachable.
 - The gateway never calls AWS. A user-made `TargetGroupBinding` registers it
   ([docs/targetgroupbinding.md](docs/targetgroupbinding.md)), which is why it runs on the host
-  network. Its rules share the node with Cilium: keep them in our own table and mark bit.
+  network. Its rules share the node with the CNI: keep them in our own table and mark bit.
 - gwlbtun can repeat a CREATE hook after a restart, so setup and teardown must be safe to rerun.
-- GWLB always sends GENEVE to UDP 6081. Cilium must use VXLAN or the two collide.
+- GWLB always sends GENEVE to UDP 6081. The CNI's overlay must not use it (Cilium: VXLAN).
+- Don't assume a CNI in the gateway. The dev cluster uses Cilium, but that is a test choice.
 - gwlbtun runs hooks through `/bin/sh`, so the image needs a shell.
 - Gateway pods belong on EC2 nodes, not hybrid nodes.
 

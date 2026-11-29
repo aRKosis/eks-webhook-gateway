@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that the dev cluster behaves like EKS with a Cilium overlay.
+# Check that the dev cluster behaves like EKS with an overlay CNI (Cilium here).
 #   dev/verify.sh                             pod-network webhooks must work if the gateway is deployed, fail if not
 #   EXPECT_PODNET=unreachable dev/verify.sh   or =reachable, to say which
 set -uo pipefail
