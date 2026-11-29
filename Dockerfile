@@ -56,6 +56,12 @@ RUN set -eu; r=/rootfs; \
     for pkg in libc6 libstdc++6 libgcc-s1 dash; do \
       install -D -m 0644 "/usr/share/doc/$pkg/copyright" "$r/usr/share/doc/$pkg/copyright"; \
     done; \
+    # Package records, laid out as distroless does, so image scanners see the copied libraries.
+    install -d "$r/var/lib/dpkg/status.d" "$r/etc"; \
+    for pkg in libc6 libstdc++6 libgcc-s1 dash; do \
+      dpkg-query -s "$pkg" > "$r/var/lib/dpkg/status.d/$pkg"; \
+    done; \
+    cp -L /etc/os-release "$r/etc/os-release"; \
     install -d -m 1777 "$r/tmp"; \
     chroot "$r" /bin/sh -c 'ulimit -S -n 1024 && /usr/local/bin/eks-webhook-gateway version' >/dev/null; \
     chroot "$r" /usr/local/bin/gwlbtun --show-config >/dev/null

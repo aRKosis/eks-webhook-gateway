@@ -1,5 +1,13 @@
 # eks-webhook-gateway
 
+[![ci](https://github.com/aRKosis/eks-webhook-gateway/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aRKosis/eks-webhook-gateway/actions/workflows/ci.yml)
+[![security](https://github.com/aRKosis/eks-webhook-gateway/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/aRKosis/eks-webhook-gateway/actions/workflows/security.yml)
+[![publish](https://github.com/aRKosis/eks-webhook-gateway/actions/workflows/publish.yml/badge.svg)](https://github.com/aRKosis/eks-webhook-gateway/actions/workflows/publish.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aRKosis/eks-webhook-gateway/badge)](https://scorecard.dev/viewer/?uri=github.com/aRKosis/eks-webhook-gateway)
+[![Go Report Card](https://goreportcard.com/badge/github.com/aRKosis/eks-webhook-gateway)](https://goreportcard.com/report/github.com/aRKosis/eks-webhook-gateway)
+[![Release](https://img.shields.io/github/v/release/aRKosis/eks-webhook-gateway?include_prereleases&sort=semver)](https://github.com/aRKosis/eks-webhook-gateway/releases)
+[![License](https://img.shields.io/github/license/aRKosis/eks-webhook-gateway)](LICENSE)
+
 Make a **Cilium overlay (tunnel-mode) pod network reachable from the EKS control plane**, so
 admission webhooks (AWS Load Balancer Controller, cert-manager, Kyverno/OPA, ...) work on EC2 and
 EKS Hybrid Nodes without BGP, static routes, `hostNetwork`, or per-webhook changes.
@@ -48,6 +56,8 @@ docs/                      architecture, roadmap, TargetGroupBinding guide
 
 ```sh
 make all          # format check, vet, unit tests, build
+make lint         # staticcheck, actionlint, shellcheck
+make vuln         # govulncheck
 make image        # gwlbtun + this binary in one image
 make dev-up       # local EKS-like cluster (dev/README.md)
 make dev-verify
