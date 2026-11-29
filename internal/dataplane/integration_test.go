@@ -139,6 +139,10 @@ func readState(t *testing.T, ns netns.NsHandle, h *netlink.Handle, tun hookargs.
 			}
 			rules, err := c.GetRules(ch.Table, ch)
 			must(t, err)
+			if ch.Hooknum == nil {
+				s.Chains = append(s.Chains, fmt.Sprintf("%s rules %d", ch.Name, len(rules)))
+				continue
+			}
 			s.Chains = append(s.Chains, fmt.Sprintf("%s type %s hook %d priority %d rules %d",
 				ch.Name, ch.Type, *ch.Hooknum, *ch.Priority, len(rules)))
 		}
@@ -151,9 +155,14 @@ func readState(t *testing.T, ns netns.NsHandle, h *netlink.Handle, tun hookargs.
 	return s
 }
 
-func setup(t *testing.T, ns netns.NsHandle, tun hookargs.Args) (err error) {
+func setup(t *testing.T, ns netns.NsHandle, tun hookargs.Args) error {
 	t.Helper()
-	in(t, ns, func() { err = New().Setup(t.Context(), testCfg, tun) })
+	return setupWith(t, ns, testCfg, tun)
+}
+
+func setupWith(t *testing.T, ns netns.NsHandle, cfg config.Config, tun hookargs.Args) (err error) {
+	t.Helper()
+	in(t, ns, func() { err = New().Setup(t.Context(), cfg, tun) })
 	return err
 }
 
@@ -182,7 +191,8 @@ func TestSetupTeardownState(t *testing.T) {
 		Routes: []string{"default dev gwo-t"},
 		Chains: []string{
 			"prerouting type filter hook 0 priority -150 rules 2",
-			"forward type filter hook 2 priority 0 rules 2",
+			"forward type filter hook 2 priority 0 rules 3", // two MSS clamps and the jump
+			"pods rules 2",
 			"postrouting type nat hook 4 priority 100 rules 1",
 		},
 		Tables: []string{"foreign", tableName},
@@ -278,7 +288,7 @@ func TestStaleTableReplaced(t *testing.T) {
 	if want := []string{"default dev gwo-u"}; !reflect.DeepEqual(got.Routes, want) {
 		t.Errorf("routes = %v, want %v", got.Routes, want)
 	}
-	if len(got.Rules) != 1 || len(got.Chains) != 3 {
+	if len(got.Rules) != 1 || len(got.Chains) != 4 {
 		t.Errorf("rules = %v, chains = %v", got.Rules, got.Chains)
 	}
 	in(t, ns, func() {
@@ -331,10 +341,12 @@ func udp4(src, dst string, sport, dport uint16, payload string) []byte {
 
 func TestDatapath(t *testing.T) {
 	const (
-		client  = "10.251.0.3" // the control plane, in the VPC
-		gateway = "10.35.1.17"
-		pod     = "10.35.1.20"
-		outside = "10.99.0.20" // also on the pod's interface, but not in the pod CIDR
+		client   = "10.251.0.3" // the control plane, in the VPC
+		stranger = "10.251.9.3" // in the VPC, but not an allowed source
+		gateway  = "10.35.1.17"
+		pod      = "10.35.1.20"
+		outside  = "10.99.0.20" // also on the pod's interface, but not in the pod CIDR
+		gwMTU    = 1000         // of gwi-/gwo-, below eth0's so the MSS clamp shows
 	)
 	gwNS, gw := newNS(t)
 	podNS, podH := newNS(t)
@@ -358,14 +370,30 @@ func TestDatapath(t *testing.T) {
 	must(t, gw.RouteAdd(&netlink.Route{Gw: net.ParseIP(pod)}))
 	gwi := openTUN(t, gwNS, gw, tunT.Ingress)
 	gwo := openTUN(t, gwNS, gw, tunT.Egress)
+	for _, name := range []string{tunT.Ingress, tunT.Egress} {
+		link, err := gw.LinkByName(name)
+		must(t, err)
+		must(t, gw.LinkSetMTU(link, gwMTU))
+	}
 
-	var server net.PacketConn
+	var (
+		server   net.PacketConn
+		listener net.Listener
+		sniff    int // sees what arrives on the pod's eth0
+	)
 	in(t, podNS, func() {
 		var err error
 		server, err = net.ListenPacket("udp4", ":8080")
 		must(t, err)
+		listener, err = net.Listen("tcp4", ":8080")
+		must(t, err)
+		sniff, err = unix.Socket(unix.AF_PACKET, unix.SOCK_DGRAM, int(htons(unix.ETH_P_IP)))
+		must(t, err)
+		must(t, unix.SetsockoptTimeval(sniff, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &unix.Timeval{Sec: 5}))
 	})
 	defer server.Close()
+	defer listener.Close()
+	defer unix.Close(sniff)
 	type datagram struct{ payload, from string }
 	seen := make(chan datagram, 10)
 	go func() {
@@ -380,10 +408,14 @@ func TestDatapath(t *testing.T) {
 		}
 	}()
 
-	must(t, setup(t, gwNS, tunT))
+	cfg := testCfg
+	cfg.SourceCIDRs = []netip.Prefix{netip.MustParsePrefix("10.251.0.0/24")}
+	must(t, setupWith(t, gwNS, cfg, tunT))
 
-	// Written first, so it would reach the server first if it were forwarded.
+	// Written first, so they would reach the server first if they were forwarded.
 	_, err := gwi.Write(udp4(client, outside, 40000, 8080, "outside"))
+	must(t, err)
+	_, err = gwi.Write(udp4(stranger, pod, 40000, 8080, "stranger"))
 	must(t, err)
 	_, err = gwi.Write(udp4(client, pod, 40000, 8080, "ping"))
 	must(t, err)
@@ -426,6 +458,114 @@ func TestDatapath(t *testing.T) {
 		t.Errorf("server saw an unexpected %+v", got)
 	default:
 	}
+
+	// Both ends advertise an MSS that fits eth0 but not the tunnel; the gateway lowers both.
+	const wantMSS = gwMTU - 40
+	_, err = gwi.Write(tcpSYN(client, pod, 40001, 8080, 1460))
+	must(t, err)
+	for {
+		n, _, err := unix.Recvfrom(sniff, buf, 0)
+		if err != nil {
+			t.Fatalf("no SYN on the pod's eth0: %v", err)
+		}
+		if mss, ok := synMSS(buf[:n]); ok {
+			if mss != wantMSS {
+				t.Errorf("pod saw MSS %d in the SYN, want %d", mss, wantMSS)
+			}
+			break
+		}
+	}
+	must(t, gwo.SetReadDeadline(time.Now().Add(5*time.Second)))
+	for {
+		n, err := gwo.Read(buf)
+		if err != nil {
+			t.Fatalf("no SYN-ACK on %s: %v", tunT.Egress, err)
+		}
+		if mss, ok := synMSS(buf[:n]); ok {
+			if mss != wantMSS {
+				t.Errorf("SYN-ACK on %s has MSS %d, want %d", tunT.Egress, mss, wantMSS)
+			}
+			break
+		}
+	}
+}
+
+func TestAnySourceByDefault(t *testing.T) {
+	ns, h := newNS(t)
+	addDummy(t, h, tunT.Ingress, tunT.Egress)
+	must(t, setup(t, ns, tunT))
+	for _, c := range readState(t, ns, h, tunT).Chains {
+		if strings.HasPrefix(c, "sources ") {
+			t.Errorf("chain %q without source CIDRs", c)
+		}
+	}
+	cfg := testCfg
+	cfg.SourceCIDRs = []netip.Prefix{netip.MustParsePrefix("10.251.0.0/24"), netip.MustParsePrefix("10.251.1.0/24")}
+	must(t, setupWith(t, ns, cfg, tunT))
+	got := readState(t, ns, h, tunT).Chains
+	if want := "sources rules 3"; len(got) != 5 || got[2] != want { // one per CIDR, then drop
+		t.Errorf("chains = %q, want %q third of five", got, want)
+	}
+}
+
+func htons(v uint16) uint16 { return v<<8 | v>>8 }
+
+// tcpSYN builds an IPv4/TCP SYN carrying only an MSS option.
+func tcpSYN(src, dst string, sport, dport, mss uint16) []byte {
+	p := udp4(src, dst, sport, dport, "")[:20]
+	p[9] = unix.IPPROTO_TCP
+	binary.BigEndian.PutUint16(p[2:], 44)
+	p[10], p[11] = 0, 0
+	binary.BigEndian.PutUint16(p[10:], ^fold(sum16(p)))
+	tcp := make([]byte, 24)
+	binary.BigEndian.PutUint16(tcp, sport)
+	binary.BigEndian.PutUint16(tcp[2:], dport)
+	binary.BigEndian.PutUint32(tcp[4:], 1000)
+	tcp[12], tcp[13] = 6<<4, 0x02 // 24-byte header, SYN
+	binary.BigEndian.PutUint16(tcp[14:], 65535)
+	tcp[20], tcp[21] = 2, 4
+	binary.BigEndian.PutUint16(tcp[22:], mss)
+	pseudo := sum16(p[12:20]) + unix.IPPROTO_TCP + uint32(len(tcp))
+	binary.BigEndian.PutUint16(tcp[16:], ^fold(pseudo+sum16(tcp)))
+	return append(p, tcp...)
+}
+
+func sum16(b []byte) (sum uint32) {
+	for i := 0; i < len(b); i += 2 {
+		sum += uint32(binary.BigEndian.Uint16(b[i:]))
+	}
+	return sum
+}
+
+func fold(sum uint32) uint16 {
+	for sum>>16 != 0 {
+		sum = sum>>16 + sum&0xffff
+	}
+	return uint16(sum)
+}
+
+// synMSS returns the MSS option of an IPv4 TCP SYN or SYN-ACK.
+func synMSS(p []byte) (uint16, bool) {
+	if len(p) < 40 || p[0]>>4 != 4 || p[9] != unix.IPPROTO_TCP {
+		return 0, false
+	}
+	tcp := p[int(p[0]&0xf)*4:]
+	if len(tcp) < 20 || tcp[13]&0x02 == 0 {
+		return 0, false
+	}
+	for opts := tcp[20:min(int(tcp[12]>>4)*4, len(tcp))]; len(opts) >= 2; {
+		switch {
+		case opts[0] == 1:
+			opts = opts[1:]
+		case opts[0] == 2 && len(opts) >= 4:
+			return binary.BigEndian.Uint16(opts[2:]), true
+		case opts[0] == 0 || opts[1] < 2 || int(opts[1]) > len(opts):
+			return 0, false
+		default:
+			opts = opts[opts[1]:]
+		}
+	}
+	return 0, false
 }
 
 func TestSetupRefusesNonZeroAll(t *testing.T) {

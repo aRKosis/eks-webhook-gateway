@@ -47,10 +47,15 @@ Two programs share one container:
 | checks `all.rp_filter` is 0, never sets it | the kernel applies the higher of `all` and the interface. The CNI must leave `all` at 0 |
 | nftables: connections from `gwi-*` get a connection mark | identifies their replies |
 | nftables: replies of marked connections get the packet mark | so they can be routed |
-| nftables: drop packets from `gwi-*` not bound for the pod CIDRs | the gateway is not an open router |
+| nftables: drop packets from `gwi-*` not bound for the pod CIDRs, or not from the source CIDRs if any are set | the gateway is not an open router |
+| nftables: lower the MSS of TCP SYNs through the tunnel to its MTU less 40 | the load balancer drops packets over its MTU (8500) without telling the sender, so large requests would stall on jumbo-frame nodes |
 | nftables: masquerade packets from `gwi-*` | so replies come back to this node |
 | rule: marked packets use a private routing table | catches webhook replies; the node's main table is never touched |
 | route in that table: default via `gwo-*` | sends replies back to the GWLB |
+
+Pods see the gateway node's address, not the caller's, so network policy can't tell tunnel
+traffic from the node's own. Set the source CIDRs to the control plane's subnets to keep
+other VPC hosts out.
 
 The nftables rules live in one table, `eks_webhook_gateway`, replaced whole on each setup.
 Only one GWLB endpoint per gateway is supported; the hook refuses a second.
@@ -63,6 +68,7 @@ The gateway does not manage the GWLB target group. A `TargetGroupBinding` does; 
 | Variable | Required | Meaning |
 |---|---|---|
 | `EWG_POD_CIDRS` | yes | overlay pod CIDRs, the only destinations tunnel traffic may reach |
+| `EWG_SOURCE_CIDRS` | no | sources tunnel traffic may come from; empty allows any source the VPC routes to the gateway |
 | `EWG_ROUTE_TABLE` | no | routing table for replies (default `100`) |
 | `EWG_FWMARK` | no | mark on tunnel connections and their replies, decimal or hex (default `0x40`) |
 

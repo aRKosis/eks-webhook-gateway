@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	EnvPodCIDRs   = "EWG_POD_CIDRS"   // required: overlay pod CIDRs, comma-separated
-	EnvRouteTable = "EWG_ROUTE_TABLE" // routing table for return traffic
-	EnvMark       = "EWG_FWMARK"      // mark on tunnel connections and their replies
+	EnvPodCIDRs    = "EWG_POD_CIDRS"    // required: overlay pod CIDRs, comma-separated
+	EnvSourceCIDRs = "EWG_SOURCE_CIDRS" // sources tunnel traffic may come from; empty allows any
+	EnvRouteTable  = "EWG_ROUTE_TABLE"  // routing table for return traffic
+	EnvMark        = "EWG_FWMARK"       // mark on tunnel connections and their replies
 )
 
 const (
@@ -21,9 +22,10 @@ const (
 )
 
 type Config struct {
-	PodCIDRs   []netip.Prefix
-	RouteTable int
-	Mark       uint32
+	PodCIDRs    []netip.Prefix
+	SourceCIDRs []netip.Prefix
+	RouteTable  int
+	Mark        uint32
 }
 
 // Load reads and validates configuration, reporting every problem at once.
@@ -36,6 +38,11 @@ func Load(getenv func(string) string) (Config, error) {
 	var err error
 	if c.PodCIDRs, err = parsePrefixes(getenv(EnvPodCIDRs)); err != nil {
 		fail(EnvPodCIDRs, err)
+	} else if len(c.PodCIDRs) == 0 {
+		fail(EnvPodCIDRs, errors.New("must not be empty"))
+	}
+	if c.SourceCIDRs, err = parsePrefixes(getenv(EnvSourceCIDRs)); err != nil {
+		fail(EnvSourceCIDRs, err)
 	}
 	if v := strings.TrimSpace(getenv(EnvRouteTable)); v != "" {
 		// 0 and 253-255 are reserved by the kernel.
@@ -59,9 +66,10 @@ func Load(getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
+// parsePrefixes returns nil for an empty value.
 func parsePrefixes(v string) ([]netip.Prefix, error) {
 	if strings.TrimSpace(v) == "" {
-		return nil, errors.New("must not be empty")
+		return nil, nil
 	}
 	var out []netip.Prefix
 	for _, s := range strings.Split(v, ",") {
