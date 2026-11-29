@@ -42,7 +42,8 @@ Two programs share one container:
 | Setting | Why |
 |---|---|
 | `ip_forward=1` | the node routes between the tunnel and the overlay |
-| `rp_filter=0` on both interfaces and on `all` | packets arrive with VPC source addresses; the higher of `all` and the interface applies, and an interface with no address fails even the loose check |
+| `rp_filter=0` on `gwi-*` only | its packets have VPC source addresses, and an interface with no address fails even the loose check. `gwo-*` only transmits, so the check never applies to it |
+| checks `all.rp_filter` is 0, never sets it | the kernel applies the higher of `all` and the interface. Cilium leaves `all` at 0 |
 | nftables: connections from `gwi-*` get a connection mark | identifies their replies |
 | nftables: replies of marked connections get the packet mark | so they can be routed |
 | nftables: drop packets from `gwi-*` not bound for the pod CIDRs | the gateway is not an open router |
@@ -111,7 +112,8 @@ with the gateways for whatever is routed into its TUN device. It adds no routes 
 ## Open questions
 
 - How to serve several GWLB endpoints from one gateway.
-- Can `rp_filter` be set with only `NET_ADMIN`? If so, the pod doesn't need to be privileged.
+- Can the pod run without `privileged`? It needs `/dev/net/tun`, which the runtime only gives
+  privileged pods, and a writable `/proc/sys`. A device plugin and setting `rp_filter` through
+  netlink would cover both.
 - Does it work when Cilium uses eBPF host routing, which can bypass nftables? The dev cluster
   uses legacy host routing.
-- `rp_filter=0` on `all` now applies to the whole node. Is that acceptable everywhere?

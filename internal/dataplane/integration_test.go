@@ -68,6 +68,8 @@ func newNS(t *testing.T) (netns.NsHandle, *netlink.Handle) {
 	h, err := netlink.NewHandleAt(ns)
 	must(t, err)
 	t.Cleanup(func() { h.Close(); ns.Close() })
+	// Cilium leaves "all" at 0 on its nodes; the gateway relies on that but never sets it.
+	in(t, ns, func() { must(t, os.WriteFile("/proc/sys/"+rpFilter("all"), []byte("0"), 0o644)) })
 	return ns, h
 }
 
@@ -169,7 +171,7 @@ func TestSetupTeardownState(t *testing.T) {
 		must(t, err)
 		c.AddTable(&nftables.Table{Family: nftables.TableFamilyIPv4, Name: "foreign"})
 		must(t, c.Flush())
-		for _, name := range []string{"all", tunT.Ingress, tunT.Egress} {
+		for _, name := range []string{tunT.Ingress, tunT.Egress} {
 			must(t, os.WriteFile("/proc/sys/"+rpFilter(name), []byte("1"), 0o644))
 		}
 		must(t, os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("0"), 0o644))
@@ -188,7 +190,7 @@ func TestSetupTeardownState(t *testing.T) {
 			"net/ipv4/ip_forward":           "1",
 			"net/ipv4/conf/all/rp_filter":   "0",
 			"net/ipv4/conf/gwi-t/rp_filter": "0",
-			"net/ipv4/conf/gwo-t/rp_filter": "0",
+			"net/ipv4/conf/gwo-t/rp_filter": "1", // only transmits, so left alone
 		},
 	}
 	for _, run := range []string{"first", "second"} {
@@ -423,5 +425,27 @@ func TestDatapath(t *testing.T) {
 	case got := <-seen:
 		t.Errorf("server saw an unexpected %+v", got)
 	default:
+	}
+}
+
+func TestSetupRefusesNonZeroAll(t *testing.T) {
+	ns, h := newNS(t)
+	addDummy(t, h, tunT.Ingress, tunT.Egress)
+	in(t, ns, func() { must(t, os.WriteFile("/proc/sys/"+rpFilter("all"), []byte("2"), 0o644)) })
+	err := setup(t, ns, tunT)
+	if err == nil || !strings.Contains(err.Error(), "net.ipv4.conf.all.rp_filter is 2") {
+		t.Fatalf("Setup = %v, want an error about net.ipv4.conf.all.rp_filter", err)
+	}
+	got := readState(t, ns, h, tunT)
+	if len(got.Rules)+len(got.Routes)+len(got.Chains) != 0 || got.Sysctls[rpFilter("all")] != "2" {
+		t.Errorf("Setup changed state despite the error: %+v", got)
+	}
+}
+
+func TestSetupNeedsIngressLink(t *testing.T) {
+	ns, h := newNS(t)
+	addDummy(t, h, tunT.Egress)
+	if err := setup(t, ns, tunT); err == nil || !strings.Contains(err.Error(), tunT.Ingress) {
+		t.Fatalf("Setup = %v, want an error naming %s", err, tunT.Ingress)
 	}
 }

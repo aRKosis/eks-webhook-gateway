@@ -1,6 +1,6 @@
 # Credits
 
-## Original design: Jean-Francois Nadeau
+## Original design inspiration: Jean-Francois Nadeau
 
 This project is a Go implementation of the approach described by **Jean-Francois Nadeau**
 in the article:

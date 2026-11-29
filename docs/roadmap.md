@@ -46,7 +46,8 @@ AWS side.
 
 ### 5. Hardening
 
-- Run without `privileged`.
+- Run without `privileged`: needs `/dev/net/tun` from a device plugin, and `rp_filter` set
+  through netlink instead of `/proc/sys`.
 - Metrics.
 - IPv6.
 

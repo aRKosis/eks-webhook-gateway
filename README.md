@@ -27,7 +27,7 @@ Full packet walk: [docs/architecture.md](docs/architecture.md).
 |---|---|
 | bash `tunnel-helper.sh` + `iptables`/`ip` | Go `hook` command using netlink + nftables |
 | `aws-cli` init container, register only | a [`TargetGroupBinding`](docs/targetgroupbinding.md) keeps the target group in step |
-| `privileged: true` | `NET_ADMIN` only |
+| `privileged: true` | still privileged for now; see the roadmap |
 | hand-built image | reproducible multi-stage image, gwlbtun pinned by tag and commit |
 
 ## Layout

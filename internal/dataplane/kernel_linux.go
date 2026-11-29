@@ -41,6 +41,10 @@ func (k kernel) Setup(_ context.Context, cfg config.Config, tun hookargs.Args) e
 	if served != "" && served != tun.Ingress && linkExists(served) {
 		return fmt.Errorf("already serving %s, cannot add %s: multiple GWLB endpoints are not supported yet", served, tun.Ingress)
 	}
+	// The names come from gwlbtun via hookargs.Parse, which only accepts gwi-/gwo- names.
+	if _, err := netlink.LinkByName(tun.Ingress); err != nil {
+		return fmt.Errorf("find %s: %w", tun.Ingress, err)
+	}
 	egress, err := netlink.LinkByName(tun.Egress)
 	if err != nil {
 		return fmt.Errorf("find %s: %w", tun.Egress, err)
