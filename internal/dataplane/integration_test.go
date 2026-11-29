@@ -376,7 +376,7 @@ func TestDatapath(t *testing.T) {
 				return
 			}
 			seen <- datagram{string(buf[:n]), from.(*net.UDPAddr).IP.String()}
-			server.WriteTo(buf[:n], from)
+			_, _ = server.WriteTo(buf[:n], from) // a lost echo fails the test by timing out
 		}
 	}()
 

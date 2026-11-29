@@ -59,7 +59,7 @@ func Run(ctx context.Context, getenv func(string) string, self, configPath strin
 	select {
 	case err = <-exited:
 	case <-ctx.Done():
-		cmd.Process.Signal(syscall.SIGTERM)
+		_ = cmd.Process.Signal(syscall.SIGTERM) // fails only if gwlbtun already exited, and Wait still returns
 		err = <-exited
 	}
 	var exit *exec.ExitError
@@ -75,7 +75,7 @@ func Run(ctx context.Context, getenv func(string) string, self, configPath strin
 // withoutManagedKeys copies the gwlbtun configuration at path, minus managedKeys, to a
 // private file and returns its name. It warns on warn about each key it drops.
 func withoutManagedKeys(path string, warn io.Writer) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // ConfigPath, a constant
 	if err != nil {
 		return "", fmt.Errorf("read gwlbtun configuration: %w (it must be mounted, normally from the chart's ConfigMap)", err)
 	}
