@@ -15,6 +15,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 ARG GWLBTUN_REF
 ARG GWLBTUN_COMMIT
+ARG GWLBTUN_URL
 RUN git clone --depth 1 --branch "${GWLBTUN_REF}" \
       "${GWLBTUN_URL}" /src \
  && test "$(git -C /src rev-parse HEAD)" = "${GWLBTUN_COMMIT}"
