@@ -42,6 +42,7 @@ spec:
     spec:
       # The load balancer can only reach node IPs, and a TargetGroupBinding registers pod IPs.
       hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
       serviceAccountName: {{ include "ewg.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
