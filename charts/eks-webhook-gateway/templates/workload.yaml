@@ -64,6 +64,10 @@ spec:
           env:
             - name: EWG_POD_CIDRS
               value: {{ join "," .Values.podCIDRs | quote }}
+            {{- with .Values.sourceCIDRs }}
+            - name: EWG_SOURCE_CIDRS
+              value: {{ join "," . | quote }}
+            {{- end }}
             - name: EWG_ROUTE_TABLE
               value: {{ .Values.routeTable | quote }}
             - name: EWG_FWMARK

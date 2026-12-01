@@ -101,6 +101,7 @@ load balancer type or node ports are needed.
 | serviceAccount.automount | bool | `false` | Mount the service account token. The gateway doesn't use the Kubernetes API. |
 | serviceAccount.create | bool | `true` | Create a service account. |
 | serviceAccount.name | string | the full resource name if `create` is true, else `default` | Service account name. |
+| sourceCIDRs | list | `[]` | Source CIDRs tunnel traffic may come from, normally the subnets of the control plane's network interfaces. Empty allows any source the VPC routes to the gateway. |
 | terminationGracePeriodSeconds | int | `30` | Time allowed to remove tunnel rules on shutdown. |
 | tolerations | list | `[{"effect":"NoSchedule","operator":"Exists"}]` | Tolerations. |
 | updateStrategy | object | `RollingUpdate` replacing one gateway at a time | Update strategy. |

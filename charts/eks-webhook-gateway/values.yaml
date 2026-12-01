@@ -7,6 +7,9 @@ replicas: 2
 # -- Overlay pod CIDRs. Required: the only destinations tunnel traffic may reach.
 podCIDRs: []
 
+# -- Source CIDRs tunnel traffic may come from, normally the subnets of the control plane's network interfaces. Empty allows any source the VPC routes to the gateway.
+sourceCIDRs: []
+
 # -- Private routing table for the gateway's own replies to the load balancer. The node's main table is never touched.
 routeTable: 100
 

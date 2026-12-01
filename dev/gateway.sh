@@ -24,7 +24,7 @@ log "deploying gateway (GWLB target $target)"
 repo=${GATEWAY_IMAGE%:*}
 helm upgrade --install eks-webhook-gateway "$REPO_ROOT/charts/eks-webhook-gateway" \
   --kube-context "$CONTEXT" --namespace "$GATEWAY_NS" --create-namespace \
-  --set "podCIDRs={$POD_CIDR}" --set replicas=1 \
+  --set "podCIDRs={$POD_CIDR}" --set "sourceCIDRs={$VPC_CIDR}" --set replicas=1 \
   --set image.registry= --set image.repository="$repo" --set image.tag="${GATEWAY_IMAGE##*:}" \
   --set-string nodeSelector.ewg\\.dev/gateway=true \
   --set-string podAnnotations.ewg\\.dev/image-id="$image_id" \

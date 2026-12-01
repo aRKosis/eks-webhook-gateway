@@ -53,6 +53,8 @@ has "service account" '^kind: ServiceAccount'
 has "named service account" 'serviceAccountName: existing' --set serviceAccount.create=false --set serviceAccount.name=existing
 lacks "no service account when not created" '^kind: ServiceAccount' --set serviceAccount.create=false
 has "pod CIDRs joined" 'value: "10.35.0.0/16,10.36.0.0/16"' --set 'podCIDRs={10.35.0.0/16,10.36.0.0/16}'
+lacks "no source CIDRs by default" 'EWG_SOURCE_CIDRS'
+has "source CIDRs joined" 'value: "10.0.1.0/24,10.0.2.0/24"' --set 'sourceCIDRs={10.0.1.0/24,10.0.2.0/24}'
 has "ConfigMap with gwlbtun's configuration" '^  gwlbtun.yaml: \|'
 has "default health port in the configuration" '^    port: "6081"$'
 lacks "unset gwlbtun options left out" '^    (logging|udpthreads|udpaffinity|tunthreads|tunaffinity|reserve):'
@@ -82,6 +84,7 @@ echo "schema"
 rejects "missing podCIDRs" --set 'podCIDRs=null'
 rejects "StatefulSet" --set kind=StatefulSet
 rejects "bad CIDR" --set 'podCIDRs={10.35.0.0}'
+rejects "bad source CIDR" --set 'sourceCIDRs={10.0.1.0}'
 rejects "zero fwmark" --set fwmark=0x0
 rejects "reserved route table" --set routeTable=254
 rejects "unknown value" --set replica=3
