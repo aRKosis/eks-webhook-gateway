@@ -86,7 +86,7 @@ make vuln         # govulncheck
 make image        # gwlbtun + this binary in one image
 make dev-up       # local EKS-like cluster (dev/README.md)
 make dev-verify
-make chart-test   # lint and test the Helm chart
+make chart-test   # lint the Helm chart
 ```
 
 Releases are published to GitHub and `ghcr.io`; see [docs/releasing.md](docs/releasing.md).
