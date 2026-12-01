@@ -1,7 +1,8 @@
 name: security
 
-# Scans the code and the image. Weekly as well as on main, since new vulnerabilities
-# turn up in code that hasn't changed.
+# Scans dependencies and the image. Weekly as well as on main, since new
+# vulnerabilities turn up in code that hasn't changed. CodeQL runs through the
+# repository's default setup, which rejects uploads from a workflow.
 on:
   push:
     branches: [main]
@@ -16,33 +17,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  codeql:
-    if: github.repository == 'aRKosis/eks-webhook-gateway'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      security-events: write # upload results to code scanning
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [go, actions]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          languages: ${{ matrix.language }}
-          queries: security-extended
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          category: /language:${{ matrix.language }}
-
   vuln:
     if: github.repository == 'aRKosis/eks-webhook-gateway'
     runs-on: ubuntu-24.04
