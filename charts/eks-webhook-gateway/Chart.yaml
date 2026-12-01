@@ -2,8 +2,8 @@ apiVersion: v2
 name: eks-webhook-gateway
 description: Lets the EKS control plane reach admission webhooks on a BYOCNI overlay, through an AWS Gateway Load Balancer.
 type: application
-version: 0.1.0-alpha.1
-appVersion: "0.1.0-alpha.1"
+version: 0.1.1
+appVersion: "0.1.1"
 home: https://github.com/aRKosis/eks-webhook-gateway
 sources:
   - https://github.com/aRKosis/eks-webhook-gateway
