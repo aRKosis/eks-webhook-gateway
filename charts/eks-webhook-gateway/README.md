@@ -1,6 +1,6 @@
 # eks-webhook-gateway
 
-![Version: 0.1.0-alpha.1](https://img.shields.io/badge/Version-0.1.0--alpha.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0-alpha.1](https://img.shields.io/badge/AppVersion-0.1.0--alpha.1-informational?style=flat-square)
+![Version: 0.1.1](https://img.shields.io/badge/Version-0.1.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.1](https://img.shields.io/badge/AppVersion-0.1.1-informational?style=flat-square)
 
 Lets the EKS control plane reach admission webhooks on a BYOCNI overlay, through an AWS Gateway Load Balancer.
 
@@ -10,7 +10,7 @@ Based on the design by Jean-Francois Nadeau; see the project's [CREDITS.md](../.
 
 ```sh
 helm install eks-webhook-gateway oci://ghcr.io/arkosis/charts/eks-webhook-gateway \
-  --version 0.1.0-alpha.1 \
+  --version 0.1.1 \
   --namespace eks-webhook-gateway --create-namespace \
   --set 'podCIDRs={10.35.0.0/16}'
 ```

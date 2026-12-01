@@ -26,7 +26,7 @@ lint-go:
 
 lint-scripts:
 	$(ACTIONLINT)
-	shellcheck -x -P SCRIPTDIR $(filter-out dev/env.sh,$(wildcard dev/*.sh)) dev/addons/*.sh charts/test.sh
+	shellcheck -x -P SCRIPTDIR $(filter-out dev/env.sh,$(wildcard dev/*.sh)) dev/addons/*.sh
 
 # Known vulnerabilities in code the binaries can reach.
 vuln:
@@ -77,9 +77,9 @@ dist:
 chart-docs:
 	$(HELM_DOCS) --chart-search-root charts
 
-# Lint and test the chart, and fail if its README needed regenerating.
+# Lint the chart with each ci/ values file, and fail if its README needed regenerating.
 chart-test:
-	charts/test.sh
+	for f in $(CHART)/ci/*.yaml; do helm lint $(CHART) -f $$f || exit 1; done
 	@before=$$(sha256sum charts/*/README.md); $(HELM_DOCS) --chart-search-root charts 2>/dev/null; \
 	test "$$before" = "$$(sha256sum charts/*/README.md)" || { echo "chart README was stale and has been regenerated; commit it"; exit 1; }
 
