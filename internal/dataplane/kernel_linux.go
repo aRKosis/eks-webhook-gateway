@@ -206,7 +206,10 @@ func replaceTable(nft *nftables.Conn, cfg config.Config, tun hookargs.Args, mtu 
 
 	// The load balancer drops packets bigger than the tunnel MTU without telling the sender,
 	// so neither end may learn a larger segment size than fits.
-	clamp := clampMSS(mtu - 40) // IPv4 and TCP headers
+	if mtu < 576 || mtu > 65535 {
+		return fmt.Errorf("invalid MTU: %d", mtu)
+	}
+	clamp := clampMSS(uint16(mtu - 40)) // IPv4 and TCP headers
 	rule(fwd, fromTunnel(clamp...)...)
 	rule(fwd, on(expr.MetaKeyOIFNAME, tun.Egress, clamp...)...)
 	rule(fwd, fromTunnel(&expr.Verdict{Kind: expr.VerdictGoto, Chain: next})...)
@@ -244,14 +247,14 @@ func addrIn(offset uint32, p netip.Prefix) []expr.Any {
 }
 
 // clampMSS lowers the MSS option of TCP SYNs to mss. The kernel never raises it.
-func clampMSS(mss int) []expr.Any {
+func clampMSS(mss uint16) []expr.Any {
 	return []expr.Any{
 		&expr.Meta{Key: expr.MetaKeyL4PROTO, Register: 1},
 		&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{unix.IPPROTO_TCP}},
 		&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseTransportHeader, Offset: 13, Len: 1}, // flags
 		&expr.Bitwise{SourceRegister: 1, DestRegister: 1, Len: 1, Mask: []byte{0x02}, Xor: []byte{0}},
 		&expr.Cmp{Op: expr.CmpOpNeq, Register: 1, Data: []byte{0}},
-		&expr.Immediate{Register: 1, Data: binaryutil.BigEndian.PutUint16(uint16(mss))},
+		&expr.Immediate{Register: 1, Data: binaryutil.BigEndian.PutUint16(mss)},
 		&expr.Exthdr{SourceRegister: 1, Type: unix.TCPOPT_MAXSEG, Offset: 2, Len: 2, Op: expr.ExthdrOpTcpopt},
 	}
 }
